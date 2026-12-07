@@ -12,3 +12,4 @@ id.json
 *.log
 .claude/settings.local.json
 *.tsbuildinfo
+.vercel/
