@@ -2,6 +2,11 @@
 // (gives 2:1 pixel-art stair-step lines), rendered at a fraction of screen size and
 // upscaled with nearest-neighbour by CSS (image-rendering: pixelated).
 import * as THREE from 'three'
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js'
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js'
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js'
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js'
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
 
 export const ISO_YAW = Math.PI / 4
 export const ISO_ELEV = Math.PI / 6
@@ -12,6 +17,7 @@ export interface IsoOptions {
   background?: number | null
   shadowSize?: number // half-extent of the sun's shadow box
   perspective?: number // vertical FOV in degrees: use a perspective (third-person) camera instead of isometric
+  hd?: boolean // full-resolution 'premium' mode: MSAA, soft shadows, ACES tone mapping, studio reflections, bloom
 }
 
 export class IsoView {
@@ -19,7 +25,11 @@ export class IsoView {
   scene = new THREE.Scene()
   camera: THREE.OrthographicCamera | THREE.PerspectiveCamera
   manualCamera = false
+  hd: boolean
+  composer: EffectComposer | null = null
+  bloom: UnrealBloomPass | null = null
   sun: THREE.DirectionalLight
+  hemi: THREE.HemisphereLight
   target = new THREE.Vector3()
   viewHeight: number
   private pixelScale: number
@@ -31,25 +41,47 @@ export class IsoView {
   onResize?: () => void
 
   constructor(public canvas: HTMLCanvasElement, o: IsoOptions = {}) {
-    this.pixelScale = o.pixelScale ?? 3
+    this.hd = Boolean(o.hd)
+    this.pixelScale = this.hd ? 1 / Math.min(window.devicePixelRatio || 1, 2) : (o.pixelScale ?? 3)
     this.viewHeight = o.viewHeight ?? 20
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: o.background === null, preserveDrawingBuffer: true })
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: o.background === null, preserveDrawingBuffer: true, powerPreference: 'high-performance' })
     this.renderer.setPixelRatio(1)
     this.renderer.shadowMap.enabled = true
-    this.renderer.shadowMap.type = THREE.BasicShadowMap // hard, pixel-crisp shadows
+    this.renderer.shadowMap.type = this.hd ? THREE.PCFSoftShadowMap : THREE.BasicShadowMap // soft in HD, pixel-crisp otherwise
+    if (this.hd) {
+      this.renderer.toneMapping = THREE.ACESFilmicToneMapping
+      this.renderer.toneMappingExposure = 1.05
+      const pmrem = new THREE.PMREMGenerator(this.renderer)
+      this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture
+      pmrem.dispose()
+    }
     if (o.background !== null) this.scene.background = new THREE.Color(o.background ?? 0x9fb4c0)
 
     this.camera = o.perspective ? new THREE.PerspectiveCamera(o.perspective, 1, 0.3, 900) : new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 500)
     this.manualCamera = Boolean(o.perspective)
 
-    this.scene.add(new THREE.HemisphereLight(0xdff3ff, 0x8a6a4a, 1.9))
+    this.hemi = new THREE.HemisphereLight(0xdff3ff, 0x8a6a4a, 1.9)
+    this.scene.add(this.hemi)
     this.sun = new THREE.DirectionalLight(0xfff1d6, 2.4)
     this.sun.castShadow = true
     const s = o.shadowSize ?? 20
     Object.assign(this.sun.shadow.camera, { left: -s, right: s, top: s, bottom: -s, near: 1, far: 200 })
-    this.sun.shadow.mapSize.set(1024, 1024)
-    this.sun.shadow.bias = -0.0015
+    this.sun.shadow.mapSize.set(this.hd ? 2048 : 1024, this.hd ? 2048 : 1024)
+    this.sun.shadow.bias = this.hd ? -0.0004 : -0.0015
+    if (this.hd) {
+      this.sun.shadow.normalBias = 0.02
+      this.sun.shadow.radius = 4
+    }
     this.scene.add(this.sun, this.sun.target)
+    if (this.hd) {
+      // MSAA happens in the composer's target: canvas antialiasing does nothing once post-processing is on
+      const rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 })
+      this.composer = new EffectComposer(this.renderer, rt)
+      this.composer.addPass(new RenderPass(this.scene, this.camera))
+      this.bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.22, 0.5, 0.92)
+      this.composer.addPass(this.bloom)
+      this.composer.addPass(new OutputPass())
+    }
 
     this.ro = new ResizeObserver(() => this.resize())
     this.ro.observe(canvas)
@@ -61,6 +93,7 @@ export class IsoView {
     const w = Math.max(32, Math.floor(r.width / this.pixelScale))
     const h = Math.max(32, Math.floor(r.height / this.pixelScale))
     this.renderer.setSize(w, h, false)
+    this.composer?.setSize(w, h)
     const aspect = w / h
     const vh = this.viewHeight
     if (this.camera instanceof THREE.PerspectiveCamera) this.camera.aspect = aspect
@@ -121,12 +154,14 @@ export class IsoView {
   }
 
   render() {
-    this.renderer.render(this.scene, this.camera)
+    if (this.composer) this.composer.render()
+    else this.renderer.render(this.scene, this.camera)
   }
 
   dispose() {
     clearInterval(this.timer)
     this.ro.disconnect()
+    this.composer?.dispose()
     this.renderer.dispose()
   }
 }
