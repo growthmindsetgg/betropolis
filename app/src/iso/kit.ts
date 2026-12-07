@@ -1,6 +1,7 @@
 // Building blocks for the pixel-isometric world: flat-shaded boxes with darker pixel outlines,
 // canvas-drawn pixel textures, and a seeded RNG so every load looks identical.
 import * as THREE from 'three'
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 
 export const INK = 0x1d1b3a
 
@@ -20,7 +21,7 @@ export function mat(color: THREE.ColorRepresentation, opts: { emissive?: number;
     m = new THREE.MeshLambertMaterial({
       color,
       emissive: opts.emissive ?? 0x000000,
-      map: opts.map,
+      ...(opts.map ? { map: opts.map } : {}),
       transparent: opts.transparent || opts.opacity !== undefined,
       opacity: opts.opacity ?? 1,
     })
@@ -158,4 +159,56 @@ export function plankTex(base = '#c98a52', seed = 3) {
       ctx.fillRect(0, y * 8, 64, 1)
     }
   }, [3, 3])
+}
+
+/**
+ * Merge every static, single-material mesh (and its outline) inside `root` into one mesh per
+ * material, so a big city costs a few dozen draw calls instead of thousands.
+ * Meshes with multi-material arrays (facades with signs) are left as they are.
+ */
+export function bakeStatic(root: THREE.Object3D) {
+  root.updateMatrixWorld(true)
+  const meshBuckets = new Map<THREE.Material, THREE.BufferGeometry[]>()
+  const lineBuckets = new Map<THREE.Material, THREE.BufferGeometry[]>()
+  const remove: THREE.Object3D[] = []
+  root.traverse((o) => {
+    if ((o as THREE.Mesh).isMesh && !Array.isArray((o as THREE.Mesh).material) && !o.userData.dynamic) {
+      const m = o as THREE.Mesh
+      const g = m.geometry.clone().applyMatrix4(m.matrixWorld)
+      for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k)
+      if (!g.attributes.uv) return
+      const list = meshBuckets.get(m.material as THREE.Material) ?? []
+      list.push(g.index ? g.toNonIndexed() : g)
+      meshBuckets.set(m.material as THREE.Material, list)
+      remove.push(m)
+      m.children.forEach((c) => {
+        if ((c as THREE.LineSegments).isLineSegments) {
+          const l = c as THREE.LineSegments
+          const lg = l.geometry.clone().applyMatrix4(l.matrixWorld)
+          const ll = lineBuckets.get(l.material as THREE.Material) ?? []
+          ll.push(lg)
+          lineBuckets.set(l.material as THREE.Material, ll)
+        }
+      })
+    }
+  })
+  remove.forEach((m) => {
+    // keep any non-line children (e.g. nested groups) attached to the parent
+    m.children.filter((c) => !(c as THREE.LineSegments).isLineSegments).forEach((c) => m.parent?.attach(c))
+    m.parent?.remove(m)
+  })
+  const baked = new THREE.Group()
+  meshBuckets.forEach((geos, material) => {
+    const merged = mergeGeometries(geos, false)
+    if (!merged) return
+    const mesh = new THREE.Mesh(merged, material)
+    mesh.castShadow = mesh.receiveShadow = true
+    baked.add(mesh)
+  })
+  lineBuckets.forEach((geos, material) => {
+    const merged = mergeGeometries(geos, false)
+    if (merged) baked.add(new THREE.LineSegments(merged, material))
+  })
+  root.add(baked)
+  return baked
 }
