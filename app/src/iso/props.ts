@@ -3,7 +3,7 @@
 // this module never touches the DOM.
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
-import type { Look } from '../game/state'
+import { CARS, type Look } from '../game/state'
 import { box, group, mat, pixelTex, signTex } from './kit'
 import { car, character, CharacterRig } from './models'
 
@@ -203,9 +203,11 @@ export function solidify(root: THREE.Object3D) {
       } else parts.push({ g: src.clone(), mat: mats[0] })
       for (const p of parts) {
         const g = (p.g.index ? p.g.toNonIndexed() : p.g).applyMatrix4(M)
-        if ((p.mat as THREE.MeshLambertMaterial).map) {
+        const own = (p.mat as THREE.MeshLambertMaterial).map || p.mat.transparent
+        if (own) {
           const tm = new THREE.Mesh(keepOnly(g, ['position', 'normal', 'uv']), p.mat)
           tm.castShadow = false
+          if (p.mat.transparent) tm.renderOrder = 2 // glass draws after whatever sits inside it
           out.add(tm)
         } else solids.push(paint(keepOnly(g, ['position', 'normal']), colorOf(p.mat)))
       }
@@ -266,15 +268,65 @@ export function collapseBaked(baked: THREE.Object3D) {
   solids.concat(lines).forEach((geo) => geo.dispose())
 }
 
+// Cars are drawn 30% bigger than the original toy proportions so a person fits behind the wheel.
+export const CAR_SCALE = 1.3
+let carGlass: THREE.MeshStandardMaterial | null = null
+let wheelMat: THREE.MeshStandardMaterial | null = null
 const carCache = new Map<string, THREE.Group>()
-/** car() collapsed to 2 draw calls (vs ~20). Same look, faces +z. Shares geometry between calls. */
+
+/** Where the driver sits, in the car group's (unscaled, world-sized) space. */
+export interface CarSeat { x: number; hipY: number; z: number; roof: number; bodyTop: number }
+
+/**
+ * car() collapsed to a few draw calls, with see-through glass and a steering wheel so a seated
+ * driver is visible. Faces +z. The returned group is world-sized (the body inside is scaled by
+ * CAR_SCALE); `userData.seat` says where to sit a driver. Shares geometry between calls.
+ */
 export function bakedCar(carId: string) {
   let c = carCache.get(carId)
   if (!c) {
-    c = solidify(car(carId))
+    const spec = CARS.find((x) => x.id === carId) ?? CARS[0]
+    const src = car(carId)
+    carGlass ??= new THREE.MeshStandardMaterial({ color: 0x9fd8ec, transparent: true, opacity: 0.2, roughness: 0.03, metalness: 0.25, depthWrite: false })
+    wheelMat ??= new THREE.MeshStandardMaterial({ color: 0x1d1b22, roughness: 0.45 })
+    src.traverse((o) => {
+      const m = o as THREE.Mesh
+      if (m.isMesh && (m.material as THREE.MeshLambertMaterial).color?.getHex() === 0x9fd8ec) m.material = carGlass!
+    })
+    // dimensions mirror car() in models.ts
+    const k = spec.kind
+    const L = k === 'compact' ? 2.6 : k === 'suv' ? 3.6 : 3.4
+    const W = k === 'compact' ? 1.5 : 1.7
+    const bodyH = k === 'super' ? 0.45 : k === 'suv' ? 0.8 : 0.6
+    const cabH = k === 'super' ? 0.4 : k === 'suv' ? 0.7 : 0.55
+    const cabL = k === 'super' ? L * 0.4 : L * 0.55
+    const cabZ = k === 'super' ? -0.1 : -0.15
+    const lift = 0.3
+    const seatX = W * 0.23
+    const seatZ = cabZ - 0.1
+    // hips sit a little under the window line so shoulders and head show through the glass
+    const hipLocal = lift + bodyH - 0.38 / CAR_SCALE
+    const wheel = new THREE.Mesh(new THREE.TorusGeometry(0.13, 0.028, 8, 20), wheelMat)
+    wheel.position.set(seatX, lift + bodyH + 0.02, seatZ + 0.42 / CAR_SCALE)
+    wheel.rotation.x = -0.5
+    src.add(wheel)
+    const body = solidify(src)
+    body.scale.setScalar(CAR_SCALE)
+    c = new THREE.Group()
+    c.add(body)
+    const seat: CarSeat = {
+      x: seatX * CAR_SCALE,
+      hipY: hipLocal * CAR_SCALE,
+      z: seatZ * CAR_SCALE,
+      roof: (lift + bodyH + cabH) * CAR_SCALE,
+      bodyTop: (lift + bodyH) * CAR_SCALE,
+    }
+    c.userData.seat = seat
     carCache.set(carId, c)
   }
-  return c.clone()
+  const out = c.clone()
+  out.userData = { ...c.userData }
+  return out
 }
 
 /** character() with body and each limb collapsed (about 11 draw calls instead of ~35); works with animateWalk. */

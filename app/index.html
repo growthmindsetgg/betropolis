@@ -4,12 +4,26 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Betropolis</title>
+    <meta name="theme-color" content="#1d1b3a" />
+    <style>
+      /* boot splash: painted instantly from the HTML while the game bundle downloads */
+      html, body { margin: 0; background: #1d1b3a; }
+      .boot { position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; gap: 18px; color: #fff8ec;
+        background: radial-gradient(120% 90% at 50% 10%, #3a6fa8 0%, #24305a 45%, #1d1b3a 100%); font: 600 15px/1.4 Nunito, system-ui, sans-serif; }
+      .boot b { font: 34px/1 Bungee, "Arial Black", Impact, sans-serif; letter-spacing: 1px; text-shadow: 0 4px 0 #0e0d24; }
+      .boot i { width: 180px; height: 6px; border-radius: 6px; background: rgba(255,255,255,.14); overflow: hidden; position: relative; }
+      .boot i::after { content: ""; position: absolute; inset: 0; width: 40%; border-radius: 6px; background: #ffd166; animation: boot 1.1s ease-in-out infinite; }
+      @keyframes boot { 0% { transform: translateX(-100%); } 100% { transform: translateX(260%); } }
+      @media (prefers-reduced-motion: reduce) { .boot i::after { animation: none; width: 100%; opacity: .6; } }
+    </style>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Bungee&family=Nunito:wght@400;600;800&display=swap" rel="stylesheet" />
+    <!-- fonts load without blocking the first paint of the splash -->
+    <link href="https://fonts.googleapis.com/css2?family=Bungee&family=Nunito:wght@400;600;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
+    <noscript><link href="https://fonts.googleapis.com/css2?family=Bungee&family=Nunito:wght@400;600;800&display=swap" rel="stylesheet" /></noscript>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root"><div class="boot" role="status"><b>BETROPOLIS</b><i></i><span>Loading the island…</span></div></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

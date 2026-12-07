@@ -3,9 +3,10 @@ import * as THREE from 'three'
 import { CARS, Player } from '../game/state'
 import type { CityWorld, Lot, Place } from '../iso/cityTypes'
 import { buildCityWorld } from '../iso/cityWorld'
-import { bakedCar } from '../iso/props'
+import { bakedCar, type CarSeat } from '../iso/props'
 import { IsoView } from '../iso/engine'
-import { animateWalk, character, CharacterRig } from '../iso/models'
+import { applySky, hdify, hdWater } from '../iso/hdify'
+import { animateWalk, character, CharacterRig, setSeated } from '../iso/models'
 
 export type { Place } from '../iso/cityTypes'
 
@@ -14,7 +15,8 @@ let returnTo: { x: number; z: number; rotY: number } | null = null
 
 interface Vehicle { carId: string; mesh: THREE.Group; speed: number; maxSpeed: number }
 
-const SKY = 0xbfe3f0
+const HORIZON = 0xcfe9f5
+const SUN_DIR = new THREE.Vector3(-30, 60, 18) // matches IsoView.sunAt
 const WALK = 6
 const SPRINT = 11
 const GRAVITY = 24
@@ -28,15 +30,43 @@ export function City({ player, centreUnlocked, enter }: { player: Player; centre
   const [speed, setSpeed] = useState<number | null>(null)
   const enterRef = useRef(enter)
   enterRef.current = enter
+  // the island is built after the loading veil has painted, so the click that opened the city stays responsive
+  const [built, setBuilt] = useState<CityWorld | null>(() => worlds.get(centreUnlocked) ?? null)
+  const [shown, setShown] = useState(false)
+  useEffect(() => {
+    const cached = worlds.get(centreUnlocked)
+    if (cached) return setBuilt(cached)
+    setBuilt(null)
+    // wait for the web fonts too: shop signs are painted into textures with them
+    let id = 0
+    let live = true
+    Promise.race([document.fonts.ready, new Promise((r) => setTimeout(r, 1500))]).then(() => {
+      if (live) id = window.setTimeout(() => setBuilt(worldFor(centreUnlocked)), 50)
+    })
+    return () => {
+      live = false
+      clearTimeout(id)
+    }
+  }, [centreUnlocked])
 
   useEffect(() => {
-    const v = new IsoView(canvasRef.current!, { pixelScale: 2.5, perspective: 55, background: SKY, shadowSize: 45 })
-    v.scene.fog = new THREE.Fog(SKY, 90, 260)
-    v.sun.shadow.mapSize.set(2048, 2048)
-    v.sun.shadow.map?.dispose()
-    ;(v.sun.shadow as any).map = null
+    if (!built) return
+    const world: CityWorld = built
+    const v = new IsoView(canvasRef.current!, { hd: true, perspective: 55, background: HORIZON, shadowSize: 40 })
+    applySky(v.renderer, v.scene, SUN_DIR)
+    v.scene.fog = new THREE.Fog(HORIZON, 110, 330)
+    v.scene.environmentIntensity = 0.55
+    v.renderer.toneMappingExposure = 0.82
+    v.hemi.intensity = 0.7
+    v.sun.intensity = 2.9
+    if (v.bloom) {
+      v.bloom.threshold = 1.0 // lamps, neon and window glints glow; sunlit walls don't
+      v.bloom.strength = 0.3
+      v.bloom.radius = 0.4
+    }
 
-    const world: CityWorld = worldFor(centreUnlocked)
+    hdify(world.group, v.renderer)
+    const waterTick = hdWater(world.group)
     v.scene.add(world.group)
     const cam = v.camera as THREE.PerspectiveCamera
 
@@ -54,6 +84,7 @@ export function City({ player, centreUnlocked, enter }: { player: Player; centre
       const mesh = bakedCar(carId)
       mesh.position.set(x, 0.04, z)
       mesh.rotation.y = rotY
+      hdify(mesh, v.renderer)
       v.scene.add(mesh)
       const spec = CARS.find((c) => c.id === carId)
       const maxSpeed = spec?.kind === 'super' ? 46 : spec?.kind === 'coupe' ? 38 : spec?.kind === 'suv' ? 30 : 26
@@ -64,6 +95,7 @@ export function City({ player, centreUnlocked, enter }: { player: Player; centre
 
     // ---------- player ----------
     const me = character(player.look) as CharacterRig
+    hdify(me, v.renderer)
     v.scene.add(me)
     const start = returnTo ?? world.spawn // last door used (home's door once you come out of your room)
     const pos = new THREE.Vector3(start.x, 0, start.z)
@@ -139,7 +171,7 @@ export function City({ player, centreUnlocked, enter }: { player: Player; centre
     }
     function nearCar(): Vehicle | null {
       let best: Vehicle | null = null
-      let bd = 4
+      let bd = 4.5
       for (const c of vehicles) {
         const d = Math.hypot(c.mesh.position.x - pos.x, c.mesh.position.z - pos.z)
         if (d < bd) (bd = d), (best = c)
@@ -152,7 +184,7 @@ export function City({ player, centreUnlocked, enter }: { player: Player; centre
         const m = driving.mesh
         const sides = [1, -1, 0].map((s) => {
           const a = m.rotation.y + (s === 0 ? Math.PI : (s * Math.PI) / 2)
-          const r = s === 0 ? 3 : 2
+          const r = s === 0 ? 3.8 : 2.4
           return new THREE.Vector3(m.position.x + Math.sin(a) * r, 0, m.position.z + Math.cos(a) * r)
         })
         const spot = sides.find((p) => !blocked(p.x, p.z, 0.3))
@@ -160,16 +192,35 @@ export function City({ player, centreUnlocked, enter }: { player: Player; centre
         pos.copy(spot)
         driving.speed = 0
         driving = null
-        me.visible = true
+        v.scene.add(me) // takes the driver out of the car's group
+        setSeated(me, false)
+        me.scale.setScalar(1)
+        me.rotation.set(0, 0, 0)
         facing = m.rotation.y
         setSpeed(null)
       } else {
         const c = nearCar()
         if (!c) return
         driving = c
-        me.visible = false
+        seatDriver(c.mesh)
         camYaw = c.mesh.rotation.y + Math.PI
       }
+    }
+
+    // Sit the player behind the wheel: the hip pivot goes on the seat, scaled so the head clears the roof.
+    function seatDriver(car: THREE.Group) {
+      const seat = car.userData.seat as CarSeat
+      setSeated(me, true)
+      me.scale.setScalar(1)
+      me.position.set(0, 0, 0)
+      me.rotation.set(0, 0, 0)
+      me.updateMatrixWorld(true)
+      const hipY = (me.userData.legL as THREE.Object3D).position.y
+      const top = new THREE.Box3().setFromObject(me).max.y
+      const s = THREE.MathUtils.clamp((seat.roof - 0.04 - seat.hipY) / Math.max(0.1, top - hipY), 0.55, 0.95)
+      me.scale.setScalar(s)
+      me.position.set(seat.x, seat.hipY - hipY * s, seat.z)
+      car.add(me)
     }
 
     // ---------- minimap (static land + roads, drawn rotated each frame) ----------
@@ -252,6 +303,7 @@ export function City({ player, centreUnlocked, enter }: { player: Player; centre
     let lastSpeed = -1
     const stop = v.addUpdater((dt, t) => {
       world.update(dt, t)
+      waterTick(t)
       const ix = (keys.has('d') || keys.has('arrowright') ? 1 : 0) - (keys.has('a') || keys.has('arrowleft') ? 1 : 0)
       const iy = (keys.has('w') || keys.has('arrowup') ? 1 : 0) - (keys.has('s') || keys.has('arrowdown') ? 1 : 0)
 
@@ -271,8 +323,8 @@ export function City({ player, centreUnlocked, enter }: { player: Player; centre
         const nx = m.position.x + fx * c.speed * dt
         const nz = m.position.z + fz * c.speed * dt
         // probe the nose (or tail when reversing) as well as the centre
-        const probe = c.speed >= 0 ? 1.6 : -1.6
-        if (blocked(nx, nz, 0.8) || blocked(nx + fx * probe, nz + fz * probe, 0.4)) c.speed *= -0.25
+        const probe = c.speed >= 0 ? 2.1 : -2.1
+        if (blocked(nx, nz, 1) || blocked(nx + fx * probe, nz + fz * probe, 0.45)) c.speed *= -0.25
         else m.position.set(nx, 0.04, nz)
         m.rotation.z = THREE.MathUtils.lerp(m.rotation.z, ix * grip * 0.05, 0.2) // body roll
         pos.set(m.position.x, 0, m.position.z)
@@ -310,7 +362,7 @@ export function City({ player, centreUnlocked, enter }: { player: Player; centre
       }
 
       // chase camera with smoothing and a speed-based FOV kick
-      let dist = driving ? Math.max(camDist, 10) : camDist
+      let dist = driving ? Math.max(camDist, 11) : camDist
       const focusY = driving ? 1.6 : 1.7 + pos.y * 0.5
       // pull the camera in front of any wall between it and the player
       for (let d = 0.8; d <= dist; d += 0.4) {
@@ -371,9 +423,19 @@ export function City({ player, centreUnlocked, enter }: { player: Player; centre
       drawMap()
     })
 
-    if (import.meta.env.DEV) (window as any).__city = { pos, vehicles, keys, get driving() { return driving }, toggleCar, cam } // test hook, dev only
+    if (import.meta.env.DEV) (window as any).__city = { pos, vehicles, keys, get driving() { return driving }, toggleCar, cam, me, setCam: (yaw: number, pitch: number, dist: number) => ((camYaw = yaw), (camPitch = pitch), (camDist = dist), (lastDrag = performance.now() + 60000)) } // test hook, dev only
     v.start(30)
+    // compile every shader up front while the veil is still up, so the first seconds don't stutter
+    let live = true
+    // (synchronous compile on a timer: compileAsync keeps polling and throws if the view closes first)
+    window.setTimeout(() => {
+      if (!live) return
+      v.renderer.compile(v.scene, cam)
+      v.render()
+      setShown(true)
+    }, 0)
     return () => {
+      live = false
       stop()
       window.removeEventListener('keydown', down)
       window.removeEventListener('keyup', up)
@@ -385,14 +447,19 @@ export function City({ player, centreUnlocked, enter }: { player: Player; centre
       vehicles.forEach((c) => v.scene.remove(c.mesh))
       v.dispose()
     }
-  }, [centreUnlocked, JSON.stringify(player.look), player.car]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [built, JSON.stringify(player.look), player.car]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const LOT_LABELS: Record<Place, string> = { home: 'Home', clothing: 'Threads', dealership: 'Motors', bar: 'The Dive', centre: centreUnlocked ? 'City Centre' : 'City Centre · locked', leaderboard: 'Leaderboard' }
 
   return (
     <div className="city">
       <div className="iso-frame city-frame" ref={frameRef}>
-        <canvas ref={canvasRef} className="iso-canvas" role="img" aria-label="Island city, third-person view" />
+        <canvas ref={canvasRef} className="iso-canvas hd" role="img" aria-label="Island city, third-person view" />
+        <div className={`veil${shown ? ' gone' : ''}`} role="status" aria-hidden={shown}>
+          <b>Island city</b>
+          <i />
+          <span>Building the streets…</span>
+        </div>
         {(Object.keys(LOT_LABELS) as Place[]).map((id) => (
           <button key={id} ref={(el) => (tagRefs.current[id] = el)} className="place-btn" style={{ opacity: 0 }} onClick={() => {
               const lot = worldFor(centreUnlocked).lots.find((l) => l.id === id)

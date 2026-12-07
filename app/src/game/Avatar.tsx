@@ -1,13 +1,13 @@
+import * as THREE from 'three'
 import { useEffect, useRef } from 'react'
 import { IsoView } from '../iso/engine'
-import { box } from '../iso/kit'
 import { character } from '../iso/models'
 import { carImage, hatImage, portraitOf } from '../iso/portrait'
 import { HatId, Look } from './state'
 
-const pix = { imageRendering: 'pixelated' as const }
+const pix = { imageRendering: 'auto' as const } // portraits are rendered supersampled, so scale them smoothly
 
-/** Pixel portrait of a blocky character. `size` is the rendered height in CSS px. */
+/** Portrait of the character. `size` is the rendered height in CSS px. */
 export function Avatar({ look, size = 120 }: { look: Look; size?: number; walking?: boolean }) {
   return <img src={portraitOf(look)} alt="" width={Math.round((size * 40) / 60)} height={size} style={pix} className="avatar" />
 }
@@ -25,9 +25,18 @@ export function AvatarStage({ look, height = 320 }: { look: Look; height?: numbe
   const ref = useRef<HTMLCanvasElement>(null)
   const viewRef = useRef<IsoView | null>(null)
   useEffect(() => {
-    const v = new IsoView(ref.current!, { pixelScale: 4, viewHeight: 3.5, background: null, shadowSize: 3 })
-    v.target.set(0, 1.05, 0)
-    v.scene.add(box(1.7, 0.24, 1.7, 0xe0b97a, 0, -0.24, 0), box(1.3, 0.04, 1.3, 0xf2d49b, 0, 0, 0, { outline: false }))
+    // full-resolution HD turntable: soft shadows, studio reflections, ACES tone mapping
+    const v = new IsoView(ref.current!, { hd: true, viewHeight: 2.75, background: null, shadowSize: 3 })
+    v.target.set(0, 1.18, 0)
+    v.renderer.toneMappingExposure = 0.95
+    v.scene.environmentIntensity = 0.7
+    if (v.bloom) v.bloom.strength = 0
+    const plinth = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.9, 0.22, 48), new THREE.MeshStandardMaterial({ color: 0xe0b97a, roughness: 0.35 }))
+    plinth.position.y = -0.11
+    const top = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.7, 0.02, 48), new THREE.MeshStandardMaterial({ color: 0xf6dcaa, roughness: 0.6 }))
+    top.position.y = 0.01
+    plinth.receiveShadow = top.receiveShadow = true
+    v.scene.add(plinth, top)
     v.placeCamera()
     viewRef.current = v
     v.start(30)
@@ -46,5 +55,5 @@ export function AvatarStage({ look, height = 320 }: { look: Look; height?: numbe
       v.scene.remove(c)
     }
   }, [JSON.stringify(look)]) // eslint-disable-line react-hooks/exhaustive-deps
-  return <canvas ref={ref} className="stage-canvas" style={{ width: (height * 3) / 4, height, ...pix }} aria-label="Character preview" role="img" />
+  return <canvas ref={ref} className="stage-canvas hd" style={{ width: (height * 3) / 4, height }} aria-label="Character preview" role="img" />
 }

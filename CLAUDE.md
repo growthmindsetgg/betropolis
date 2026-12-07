@@ -61,7 +61,8 @@ Submissions close **Tue Dec 8 2026, 4:00pm ET**. Needs at least one link (GitHub
 
 - `app/` — Vite + React + TypeScript web game. Game state in `localStorage`.
   - `src/iso/` — three.js world drawn at low resolution and upscaled with nearest-neighbour ("pixelated blocky 3D"). `engine.ts` (view, isometric or perspective camera), `kit.ts` (boxes, pixel textures, `bakeStatic`), `models.ts` (characters, cars, buildings), `props.ts` + `cityWorld.ts` (the island city; contract in `cityTypes.ts`), `portrait.ts` (shared renderer for avatar/car/hat images).
-  - Home interior (`house.ts`, contract `houseTypes.ts`) renders in the engine's `hd` mode (MSAA, soft shadows, ACES, PMREM reflections, bloom) and the player walks around it; the city uses a pixelated third-person chase camera with walking, sprinting, jumping and driving.
+  - Home interior (`house.ts`, contract `houseTypes.ts`) renders in the engine's `hd` mode (MSAA, soft shadows, ACES, PMREM reflections, bloom) and the player walks around it; the city also renders in `hd` mode (`hdify.ts` swaps its Lambert materials for PBR, adds an outdoor sky environment and glossy water) with a third-person chase camera: walking, sprinting, jumping, and driving with the player visibly seated (`setSeated`, `bakedCar().userData.seat`).
+  - Startup: inline boot splash in `index.html`, loading veils while the house/city build and shaders compile, Anchor/web3 split into a lazy chunk.
 - `programs/betropolis/` — Anchor program: prediction markets + head-to-head escrow. Single `lib.rs` so it can be pasted into Solana Playground (https://beta.solpg.io) to build/deploy on devnet.
 - Frontend runs in **simulation mode** until `VITE_PROGRAM_ID` and the IDL (`app/src/chain/idl.json`) are set; then the PC and bar use devnet.
 - Keep credits low: small focused changes, no new heavy dependencies without reason.

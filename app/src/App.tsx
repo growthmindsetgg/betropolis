@@ -1,5 +1,5 @@
-import { useCallback, useMemo, useState } from 'react'
-import { AnchorClient, onChainReady } from './chain/anchor'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { onChainReady } from './chain/config'
 import { resetSim, SimClient } from './chain/sim'
 import type { ChainClient } from './chain/types'
 import { connectWallet, InjectedWallet } from './chain/wallet'
@@ -31,11 +31,19 @@ export default function App() {
   const [wallet, setWallet] = useState<{ name: string; provider: InjectedWallet } | null>(null)
   const [walletErr, setWalletErr] = useState<string | null>(null)
 
-  const client: ChainClient | null = useMemo(() => {
-    if (!player) return null
-    if (onChainReady && wallet) return new AnchorClient(wallet.provider)
-    return new SimClient(player.name)
-  }, [player?.name, wallet]) // eslint-disable-line react-hooks/exhaustive-deps
+  const sim = useMemo(() => (player ? new SimClient(player.name) : null), [player?.name]) // eslint-disable-line react-hooks/exhaustive-deps
+  // the devnet client (Anchor + web3.js) is a separate chunk, fetched only once a wallet connects
+  const [chain, setChain] = useState<ChainClient | null>(null)
+  useEffect(() => {
+    setChain(null)
+    if (!(onChainReady && wallet)) return
+    let live = true
+    import('./chain/anchor').then((m) => live && setChain(new m.AnchorClient(wallet.provider)))
+    return () => {
+      live = false
+    }
+  }, [wallet])
+  const client: ChainClient | null = player ? (chain ?? sim) : null
 
   const rows = useMemo(() => (player ? rowsFor(player) : []), [player])
   const rank = useMemo(() => [...rows].sort((a, b) => b.wealth - a.wealth).findIndex((r) => r.you) + 1, [rows])
