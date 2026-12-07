@@ -23,6 +23,14 @@ export function Room({ player, dispatch, openPC, goOutside }: { player: Player; 
   const [wardrobe, setWardrobe] = useState(false)
   const actionsRef = useRef<Record<HouseSpot, () => void>>({} as any)
   const today = new Date().toDateString()
+  // build the apartment after the loading veil has painted
+  const [built, setBuilt] = useState<HouseWorld | null>(house)
+  const [shown, setShown] = useState(false)
+  useEffect(() => {
+    if (built) return
+    const id = window.setTimeout(() => setBuilt(getHouse()), 50)
+    return () => clearTimeout(id)
+  }, [built])
 
   const sleep = () => {
     if (player.lastAllowance === today) return setNote('You already slept today. Come back tomorrow for your next allowance.')
@@ -33,7 +41,8 @@ export function Room({ player, dispatch, openPC, goOutside }: { player: Player; 
   actionsRef.current = { pc: openPC, bed: sleep, wardrobe: () => setWardrobe((w) => !w), door: goOutside }
 
   useEffect(() => {
-    const h = getHouse()
+    if (!built) return
+    const h = built
     const v = new IsoView(canvasRef.current!, { hd: true, perspective: 38, background: h.background, shadowSize: 11 })
     v.hemi.intensity = h.lighting.hemi
     v.sun.intensity = h.lighting.sun
@@ -155,7 +164,16 @@ export function Room({ player, dispatch, openPC, goOutside }: { player: Player; 
 
     if (import.meta.env.DEV) (window as any).__room = { pos, keys, house: h } // test hook, dev only
     v.start(30)
+    let live = true
+    // (synchronous compile on a timer: compileAsync keeps polling and throws if the view closes first)
+    window.setTimeout(() => {
+      if (!live) return
+      v.renderer.compile(v.scene, cam)
+      v.render()
+      setShown(true)
+    }, 0)
     return () => {
+      live = false
       stop()
       window.removeEventListener('keydown', down)
       window.removeEventListener('keyup', up)
@@ -163,14 +181,19 @@ export function Room({ player, dispatch, openPC, goOutside }: { player: Player; 
       v.scene.remove(h.group)
       v.dispose()
     }
-  }, [JSON.stringify(player.look)]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [built, JSON.stringify(player.look)]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const spots = getHouse().spots
+  const spots = built?.spots ?? []
 
   return (
     <div className="room">
       <div className="iso-frame hd-frame" ref={frameRef}>
         <canvas ref={canvasRef} className="iso-canvas hd" aria-label="Your home" role="img" />
+        <div className={`veil${shown ? ' gone' : ''}`} role="status" aria-hidden={shown}>
+          <b>Your place</b>
+          <i />
+          <span>Turning on the lights…</span>
+        </div>
         {spots.map((s) => (
           <button key={s.id} ref={(el) => (tagRefs.current[s.id] = el)} className="spot-tag" onClick={() => actionsRef.current[s.id]()} aria-label={`${s.label}`}>
             {s.label}

@@ -175,7 +175,7 @@ legend { font-weight: 800; font-size: 0.9rem; margin-bottom: 0.15rem; }
   box-shadow: 2px 2px 0 rgba(0, 0, 0, 0.35); pointer-events: none;
 }
 .hotspot-btn:hover .tag, .hotspot-btn:focus-visible .tag { background: var(--sun); color: var(--ink); }
-.avatar { image-rendering: pixelated; }
+.avatar { image-rendering: auto; }
 .city-frame { aspect-ratio: 16 / 9; background: #1689a8; }
 .place-btn {
   position: absolute; left: 0; top: 0; background: var(--paper); border: 2px solid var(--ink); border-radius: 6px; box-shadow: 2px 2px 0 var(--ink);
@@ -201,3 +201,15 @@ legend { font-weight: 800; font-size: 0.9rem; margin-bottom: 0.15rem; }
 }
 .spot-tag.active, .spot-tag:hover, .spot-tag:focus-visible { background: var(--sun); color: var(--ink); border-color: var(--ink); }
 .wardrobe { top: 12px; left: 12px; }
+
+/* loading veil over 3D views while the world builds and shaders compile */
+.veil { position: absolute; inset: 0; z-index: 5; display: grid; place-content: center; justify-items: center; gap: 14px; color: #fff8ec;
+  background: radial-gradient(120% 90% at 50% 10%, #3a6fa8 0%, #24305a 45%, #1d1b3a 100%); font-weight: 800;
+  transition: opacity 0.45s ease, visibility 0.45s; }
+.veil.gone { opacity: 0; visibility: hidden; pointer-events: none; }
+.veil b { font-family: Bungee, sans-serif; font-weight: 400; font-size: 22px; letter-spacing: 1px; }
+.veil i { width: 160px; height: 6px; border-radius: 6px; background: rgba(255, 255, 255, 0.14); overflow: hidden; position: relative; }
+.veil i::after { content: ""; position: absolute; inset: 0; width: 40%; border-radius: 6px; background: var(--sun, #ffd166); animation: veil 1.1s ease-in-out infinite; }
+@keyframes veil { 0% { transform: translateX(-100%); } 100% { transform: translateX(260%); } }
+@media (prefers-reduced-motion: reduce) { .veil i::after { animation: none; width: 100%; opacity: 0.6; } .veil { transition: none; } }
+.stage-canvas.hd { image-rendering: auto; }
