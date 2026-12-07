@@ -191,3 +191,13 @@ legend { font-weight: 800; font-size: 0.9rem; margin-bottom: 0.15rem; }
 .speedo span { font-size: 0.75rem; font-weight: 800; }
 .prompt { position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); margin: 0; background: rgba(29, 27, 58, 0.85); color: var(--paper); font-weight: 800; padding: 0.3rem 0.8rem; border-radius: 8px; pointer-events: none; }
 .city-hint { font-size: 0.85rem; }
+.room { width: min(1200px, 100%); }
+.hd-frame { aspect-ratio: 16 / 9; }
+.iso-canvas.hd { image-rendering: auto; }
+.spot-tag {
+  position: absolute; left: 0; top: 0; background: rgba(29, 27, 58, 0.82); color: var(--paper); border: 2px solid rgba(255, 255, 255, 0.85);
+  border-radius: 999px; font-weight: 800; font-size: 0.78rem; padding: 0.15rem 0.7rem; cursor: pointer; white-space: nowrap; will-change: transform;
+  backdrop-filter: blur(4px); box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
+}
+.spot-tag.active, .spot-tag:hover, .spot-tag:focus-visible { background: var(--sun); color: var(--ink); border-color: var(--ink); }
+.wardrobe { top: 12px; left: 12px; }
