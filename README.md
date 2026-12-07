@@ -4,6 +4,8 @@ Prediction markets as a living island city, on Solana.
 
 Create a character, wake up in your room, open the PC to bet Yes/No on real-world events, then walk out into the city to buy clothes and cars, challenge other players to head-to-head bets at the bar, and climb the leaderboard to unlock the city centre.
 
+**Play it:** https://growthmindsetgg.github.io/betropolis/ (simulation mode until the program is deployed to devnet)
+
 Built for the Solana [Perps and Prediction Markets hackathon](https://hackathons.solana.com/hackathons/perps-and-prediction-markets).
 See [CLAUDE.md](CLAUDE.md) for the full product brief and phased roadmap.
 
@@ -42,3 +44,7 @@ Bar challenges need **three wallets**: the challenger, the opponent and the arbi
 | `app/src/chain/sim.ts` | Local simulation of the program |
 | `app/src/chain/anchor.ts` | Devnet client for the program |
 | `programs/betropolis/src/lib.rs` | Anchor program: parimutuel markets (create, bet, resolve, claim) and head-to-head escrow (create, accept, settle, cancel) |
+
+## Hosting
+
+Every push to `main` deploys the game to GitHub Pages (`.github/workflows/pages.yml`). To put the live site on devnet, add repository variables `VITE_PROGRAM_ID` and `VITE_ARBITER` (Settings → Secrets and variables → Actions → Variables), commit `app/src/chain/idl.json`, then push or re-run the workflow.
