@@ -1,0 +1,277 @@
+import { useCallback, useEffect, useState } from 'react'
+import type { ChainClient, Challenge } from '../chain/types'
+import { Avatar, CarSprite, Hat } from '../game/Avatar'
+import { CARS, CENTRE_RANK, Dispatch, HATS, maxChallengeSol, OUTFITS, Player, priceFor, RIVALS, TRAITS } from '../game/state'
+
+export function Shell({ title, onLeave, children }: { title: string; onLeave: () => void; children: React.ReactNode }) {
+  return (
+    <div className="place">
+      <header className="place-head">
+        <h2>{title}</h2>
+        <button className="btn" onClick={onLeave}>Back to the street</button>
+      </header>
+      {children}
+    </div>
+  )
+}
+
+function useBuy(player: Player, dispatch: Dispatch) {
+  const [msg, setMsg] = useState<string | null>(null)
+  const buy = (base: number, name: string, patch: Partial<Player>) => {
+    const price = priceFor(player, base)
+    if (player.cash < price) return setMsg(`${name} costs $${price.toLocaleString()}. You have $${player.cash.toLocaleString()}.`)
+    dispatch({ type: 'patch', patch: { ...patch, cash: player.cash - price } })
+    setMsg(`Bought ${name} for $${price.toLocaleString()}.`)
+  }
+  return { msg, buy }
+}
+
+export function Clothing({ player, dispatch, onLeave }: { player: Player; dispatch: Dispatch; onLeave: () => void }) {
+  const { msg, buy } = useBuy(player, dispatch)
+  const wear = (patch: Partial<Player['look']>) => dispatch({ type: 'patch', patch: { look: { ...player.look, ...patch } } })
+  return (
+    <Shell title="Threads clothing" onLeave={onLeave}>
+      <div className="shop">
+        <div className="mirror small"><Avatar look={player.look} size={240} /></div>
+        <div className="shelf">
+          {player.trait === 'baller' && <p className="meta">Baller discount: 15% off every price.</p>}
+          {msg && <p className="toast" role="status">{msg}</p>}
+          <h3>Outfits</h3>
+          <div className="grid">
+            {OUTFITS.filter((o) => !o.starter).map((o) => {
+              const owned = player.outfits.includes(o.id)
+              return (
+                <div key={o.id} className="item panel">
+                  <Avatar look={{ ...player.look, outfit: o.id, hat: 'none' }} size={110} />
+                  <strong>{o.name}</strong>
+                  {owned ? (
+                    <button className="btn small" disabled={player.look.outfit === o.id} onClick={() => wear({ outfit: o.id })}>{player.look.outfit === o.id ? 'Wearing' : 'Wear'}</button>
+                  ) : (
+                    <button className="btn small primary" onClick={() => buy(o.price, o.name, { outfits: [...player.outfits, o.id], look: { ...player.look, outfit: o.id } })}>${priceFor(player, o.price).toLocaleString()}</button>
+                  )}
+                </div>
+              )
+            })}
+          </div>
+          <h3>Hats</h3>
+          <div className="grid">
+            {HATS.map((h) => {
+              const owned = player.hats.includes(h.id)
+              return (
+                <div key={h.id} className="item panel">
+                  <svg viewBox="0 0 100 50" width={90} height={45} aria-hidden><g transform="translate(0 12)"><Hat hat={h.id} /></g></svg>
+                  <strong>{h.name}</strong>
+                  {owned ? (
+                    <button className="btn small" disabled={player.look.hat === h.id} onClick={() => wear({ hat: h.id })}>{player.look.hat === h.id ? 'Wearing' : 'Wear'}</button>
+                  ) : (
+                    <button className="btn small primary" onClick={() => buy(h.price, h.name, { hats: [...player.hats, h.id], look: { ...player.look, hat: h.id } })}>${priceFor(player, h.price).toLocaleString()}</button>
+                  )}
+                </div>
+              )
+            })}
+          </div>
+        </div>
+      </div>
+    </Shell>
+  )
+}
+
+export function Dealership({ player, dispatch, onLeave }: { player: Player; dispatch: Dispatch; onLeave: () => void }) {
+  const { msg, buy } = useBuy(player, dispatch)
+  return (
+    <Shell title="Island Motors" onLeave={onLeave}>
+      {msg && <p className="toast" role="status">{msg}</p>}
+      <p className="meta">Your car parks outside your house. Buying a new one trades in the old one for nothing, so choose well.</p>
+      <div className="grid cars">
+        {CARS.map((c) => (
+          <div key={c.id} className="item panel">
+            <CarSprite carId={c.id} width={160} />
+            <strong>{c.name}</strong>
+            {player.car === c.id ? (
+              <span className="meta">Parked at home</span>
+            ) : (
+              <button className="btn primary" onClick={() => buy(c.price, c.name, { car: c.id })}>Buy for ${priceFor(player, c.price).toLocaleString()}</button>
+            )}
+          </div>
+        ))}
+      </div>
+    </Shell>
+  )
+}
+
+const short = (a: string) => (a.length > 16 ? `${a.slice(0, 4)}…${a.slice(-4)}` : a)
+
+export function Bar({ player, client, dispatch, onLeave }: { player: Player; client: ChainClient; dispatch: Dispatch; onLeave: () => void }) {
+  const sim = client.mode === 'simulation'
+  const max = maxChallengeSol(player)
+  const [list, setList] = useState<Challenge[]>([])
+  const [opp, setOpp] = useState(sim ? RIVALS[0].name : '')
+  const [terms, setTerms] = useState('BTC closes above $100k on Friday. I say yes.')
+  const [stake, setStake] = useState('0.5')
+  const [msg, setMsg] = useState<{ text: string; bad?: boolean } | null>(null)
+  const [busy, setBusy] = useState(false)
+
+  const refresh = useCallback(() => client.listChallenges().then(setList).catch((e) => setMsg({ text: e.message, bad: true })), [client])
+  useEffect(() => {
+    refresh()
+    window.addEventListener('btp-chain', refresh)
+    return () => window.removeEventListener('btp-chain', refresh)
+  }, [refresh])
+
+  const run = async (fn: () => Promise<string>) => {
+    setBusy(true)
+    setMsg(null)
+    try {
+      setMsg({ text: await fn() })
+      await refresh()
+    } catch (e) {
+      setMsg({ text: (e as Error).message, bad: true })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Shell title="The Dive bar" onLeave={onLeave}>
+      <div className="bar">
+        <form
+          className="panel challenge-form"
+          onSubmit={(e) => {
+            e.preventDefault()
+            const s = parseFloat(stake)
+            if (!(s > 0) || s > max) return setMsg({ text: `Stake between 0.01 and ${max} SOL. ${player.trait === 'gambler' ? '' : 'Gamblers can go up to 5 SOL.'}`, bad: true })
+            run(async () => {
+              await client.createChallenge(terms, s, opp.trim() || null)
+              return `Challenge sent. ${s} SOL is locked in escrow until it's settled.`
+            })
+          }}
+        >
+          <h3>Challenge someone</h3>
+          <label className="field">
+            <span>{sim ? 'Opponent' : 'Opponent wallet (blank = anyone can accept)'}</span>
+            {sim ? (
+              <select value={opp} onChange={(e) => setOpp(e.target.value)}>
+                {RIVALS.map((r) => <option key={r.name}>{r.name}</option>)}
+              </select>
+            ) : (
+              <input value={opp} onChange={(e) => setOpp(e.target.value)} placeholder="Wallet address" />
+            )}
+          </label>
+          <label className="field">
+            <span>The bet</span>
+            <input value={terms} maxLength={120} onChange={(e) => setTerms(e.target.value)} />
+          </label>
+          <label className="field">
+            <span>Stake each (max {max} SOL{player.trait === 'gambler' ? ', Gambler' : ''})</span>
+            <input type="number" min="0.01" step="any" max={max} value={stake} onChange={(e) => setStake(e.target.value)} />
+          </label>
+          <button className="btn primary" disabled={busy}>Lock stake and challenge</button>
+          {msg && <p className={msg.bad ? 'toast bad' : 'toast'} role="status">{msg.text}</p>}
+        </form>
+
+        <div className="challenges">
+          <h3>Open tabs</h3>
+          {list.length === 0 && <p className="meta">No challenges yet. Pick someone and put your SOL where your mouth is.</p>}
+          {list.map((c) => (
+            <article key={c.id} className={`panel challenge ${c.state}`}>
+              <p><strong>{short(c.challenger)}</strong> vs <strong>{c.opponent ? short(c.opponent) : 'anyone'}</strong> · {c.stake} SOL each</p>
+              <p>{c.terms}</p>
+              <p className="meta">
+                {c.state === 'open' && 'Waiting for the opponent to match the stake'}
+                {c.state === 'accepted' && `Pot of ${(c.stake * 2).toFixed(2)} SOL in escrow`}
+                {c.state === 'settled' && (c.winnerIsChallenger == null ? 'Settled' : `Settled: ${c.winnerIsChallenger ? short(c.challenger) : short(c.opponent ?? '')} took the pot`)}
+                {c.state === 'cancelled' && 'Cancelled and refunded'}
+              </p>
+              <div className="bet-row">
+                {c.state === 'open' && c.iAmChallenger && <button className="btn small" disabled={busy} onClick={() => run(async () => (await client.cancelChallenge(c), 'Challenge cancelled. Stake refunded.'))}>Cancel</button>}
+                {c.state === 'open' && !c.iAmChallenger && (!c.opponent || c.iAmOpponent) && (
+                  <button className="btn small primary" disabled={busy} onClick={() => run(async () => (await client.acceptChallenge(c), 'Accepted. Both stakes are in escrow.'))}>Match {c.stake} SOL</button>
+                )}
+                {c.state === 'accepted' && c.iAmArbiter && (
+                  <>
+                    <span className="meta">Settle:</span>
+                    {(['challenger', 'opponent'] as const).map((side) => (
+                      <button
+                        key={side}
+                        className="btn small"
+                        disabled={busy}
+                        onClick={() =>
+                          run(async () => {
+                            const challengerWon = side === 'challenger'
+                            await client.settleChallenge(c, challengerWon)
+                            const mine = c.iAmChallenger || c.iAmOpponent
+                            if (mine) dispatch({ type: 'betResult', won: challengerWon === c.iAmChallenger })
+                            return `Settled. ${short(challengerWon ? c.challenger : c.opponent ?? '')} wins ${(c.stake * 2).toFixed(2)} SOL.`
+                          })
+                        }
+                      >
+                        {short(side === 'challenger' ? c.challenger : c.opponent ?? '')} won
+                      </button>
+                    ))}
+                  </>
+                )}
+              </div>
+            </article>
+          ))}
+        </div>
+      </div>
+    </Shell>
+  )
+}
+
+export interface Row { name: string; wealth: number; accuracy: number; streak: number; you?: boolean }
+
+export function Leaderboard({ rows, onLeave }: { rows: Row[]; onLeave: () => void }) {
+  const [sort, setSort] = useState<'wealth' | 'accuracy' | 'streak'>('wealth')
+  const sorted = [...rows].sort((a, b) => b[sort] - a[sort])
+  return (
+    <Shell title="Leaderboard" onLeave={onLeave}>
+      <p className="meta">The top {CENTRE_RANK} by wealth get the keys to the city centre.</p>
+      <div className="chips" role="tablist">
+        {(['wealth', 'accuracy', 'streak'] as const).map((k) => (
+          <button key={k} className="chip" role="tab" aria-selected={sort === k} aria-pressed={sort === k} onClick={() => setSort(k)}>
+            {k === 'wealth' ? 'Wealth' : k === 'accuracy' ? 'Accuracy' : 'Best streak'}
+          </button>
+        ))}
+      </div>
+      <table className="board panel">
+        <thead>
+          <tr><th>#</th><th>Player</th><th>Wealth</th><th>Accuracy</th><th>Best streak</th></tr>
+        </thead>
+        <tbody>
+          {sorted.map((r, i) => (
+            <tr key={r.name} className={r.you ? 'you' : ''}>
+              <td>{i + 1}</td>
+              <td>{r.name}{r.you && ' (you)'}</td>
+              <td>${Math.round(r.wealth).toLocaleString()}</td>
+              <td>{Math.round(r.accuracy * 100)}%</td>
+              <td>{r.streak}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </Shell>
+  )
+}
+
+export function Centre({ player, unlocked, rank, onLeave }: { player: Player; unlocked: boolean; rank: number; onLeave: () => void }) {
+  return (
+    <Shell title="City centre" onLeave={onLeave}>
+      {unlocked ? (
+        <div className="panel centre">
+          <Avatar look={player.look} size={180} />
+          <div>
+            <h3>Welcome to the penthouse district, {player.name}.</h3>
+            <p>You're ranked #{rank}. City-centre apartments, hotels and the high-roller lounge open in the next build.</p>
+            <p className="meta">Trait: {TRAITS[player.trait].name}</p>
+          </div>
+        </div>
+      ) : (
+        <div className="panel centre locked">
+          <h3>The gate stays shut.</h3>
+          <p>You're ranked #{rank} by wealth. Reach the top {CENTRE_RANK} to get in: win markets on your PC, take bets at the bar, and keep your streak alive.</p>
+        </div>
+      )}
+    </Shell>
+  )
+}
