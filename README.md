@@ -23,14 +23,16 @@ The `anchor`/`solana` CLIs aren't needed; Solana Playground builds and deploys i
 
 1. Open https://beta.solpg.io, create an Anchor project, and replace `src/lib.rs` with [programs/betropolis/src/lib.rs](programs/betropolis/src/lib.rs).
 2. Connect the Playground wallet, airdrop devnet SOL (`solana airdrop 5`), then **Build** and **Deploy**. Playground rewrites `declare_id!` to your program ID.
-3. Export the IDL (Build panel → Export IDL) and save it as `app/src/chain/idl.json`.
+3. Export the IDL (Build panel → Export IDL) and save it as `app/src/chain/idl.json`. Check that it has a top-level `"address"` field (Anchor 0.30 format); the app can't load the older format.
 4. Create `app/.env` from `app/.env.example`:
    ```
    VITE_PROGRAM_ID=<your program id>
-   VITE_ARBITER=<wallet that settles bar challenges, e.g. the Playground wallet>
+   VITE_ARBITER=<wallet that settles bar challenges>
    ```
 5. Copy the real program ID back into `declare_id!` in `lib.rs` and `Anchor.toml`, and commit.
 6. `npm run dev`, click **Connect wallet** (Phantom or Solflare on devnet). The PC and bar now send real devnet transactions.
+
+Bar challenges need **three wallets**: the challenger, the opponent and the arbiter. The program won't let the arbiter be either player. Use a third Phantom account as `VITE_ARBITER` so it can press Settle in the app. The Playground wallet only works as arbiter if you import it into Phantom. Markets are resolved by whichever wallet created them.
 
 ## Layout
 

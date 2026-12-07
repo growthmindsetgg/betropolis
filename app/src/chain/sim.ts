@@ -21,8 +21,8 @@ function seed(): SimState {
     balance: 5,
     nextId: 10,
     markets: [
-      { id: '1', question: 'Will BTC close above $100,000 this Friday?', closeTs: t + 3 * day, yesPool: 42.5, noPool: 31.2, resolved: false, outcome: null },
-      { id: '2', question: 'Will SOL trade above $250 before Dec 31?', closeTs: t + 24 * day, yesPool: 18.4, noPool: 27.9, resolved: false, outcome: null },
+      { id: '1', question: 'Will BTC close this week higher than it opened?', closeTs: t + 3 * day, yesPool: 42.5, noPool: 31.2, resolved: false, outcome: null },
+      { id: '2', question: 'Will SOL outperform BTC this month?', closeTs: t + 24 * day, yesPool: 18.4, noPool: 27.9, resolved: false, outcome: null },
       { id: '3', question: 'Will ETH outperform BTC this week?', closeTs: t + 5 * day, yesPool: 9.1, noPool: 12.6, resolved: false, outcome: null },
       { id: '4', question: 'Will the Fed cut rates at the December meeting?', closeTs: t + 10 * day, yesPool: 55.0, noPool: 20.3, resolved: false, outcome: null },
     ],

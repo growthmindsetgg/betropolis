@@ -33,7 +33,6 @@ export function City({ player, centreUnlocked, enter }: { player: Player; centre
     const up = (e: KeyboardEvent) => keys.current.delete(e.key.toLowerCase())
     window.addEventListener('keydown', down)
     window.addEventListener('keyup', up)
-    let raf = 0
     const tick = () => {
       const k = keys.current
       const dx = (k.has('arrowright') || k.has('d') ? 1 : 0) - (k.has('arrowleft') || k.has('a') ? 1 : 0)
@@ -48,11 +47,10 @@ export function City({ player, centreUnlocked, enter }: { player: Player; centre
           return ex * ex + ey * ey <= 1 ? n : p
         })
       }
-      raf = requestAnimationFrame(tick)
     }
-    raf = requestAnimationFrame(tick)
+    const timer = setInterval(tick, 16) // fixed-step loop (keeps working in background tabs)
     return () => {
-      cancelAnimationFrame(raf)
+      clearInterval(timer)
       window.removeEventListener('keydown', down)
       window.removeEventListener('keyup', up)
     }
