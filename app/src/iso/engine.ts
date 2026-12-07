@@ -11,12 +11,14 @@ export interface IsoOptions {
   viewHeight?: number // world units visible vertically
   background?: number | null
   shadowSize?: number // half-extent of the sun's shadow box
+  perspective?: number // vertical FOV in degrees: use a perspective (third-person) camera instead of isometric
 }
 
 export class IsoView {
   renderer: THREE.WebGLRenderer
   scene = new THREE.Scene()
-  camera: THREE.OrthographicCamera
+  camera: THREE.OrthographicCamera | THREE.PerspectiveCamera
+  manualCamera = false
   sun: THREE.DirectionalLight
   target = new THREE.Vector3()
   viewHeight: number
@@ -37,7 +39,8 @@ export class IsoView {
     this.renderer.shadowMap.type = THREE.BasicShadowMap // hard, pixel-crisp shadows
     if (o.background !== null) this.scene.background = new THREE.Color(o.background ?? 0x9fb4c0)
 
-    this.camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 500)
+    this.camera = o.perspective ? new THREE.PerspectiveCamera(o.perspective, 1, 0.3, 900) : new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 500)
+    this.manualCamera = Boolean(o.perspective)
 
     this.scene.add(new THREE.HemisphereLight(0xdff3ff, 0x8a6a4a, 1.9))
     this.sun = new THREE.DirectionalLight(0xfff1d6, 2.4)
@@ -60,11 +63,18 @@ export class IsoView {
     this.renderer.setSize(w, h, false)
     const aspect = w / h
     const vh = this.viewHeight
-    Object.assign(this.camera, { left: (-vh * aspect) / 2, right: (vh * aspect) / 2, top: vh / 2, bottom: -vh / 2 })
+    if (this.camera instanceof THREE.PerspectiveCamera) this.camera.aspect = aspect
+    else Object.assign(this.camera, { left: (-vh * aspect) / 2, right: (vh * aspect) / 2, top: vh / 2, bottom: -vh / 2 })
     this.camera.updateProjectionMatrix()
-    this.placeCamera()
+    if (!this.manualCamera) this.placeCamera()
     this.render()
     this.onResize?.()
+  }
+
+  /** Keep the sun's shadow box centred on a point (for moving cameras). */
+  sunAt(p: THREE.Vector3) {
+    this.sun.position.set(p.x - 30, p.y + 60, p.z + 18)
+    this.sun.target.position.copy(p)
   }
 
   placeCamera() {

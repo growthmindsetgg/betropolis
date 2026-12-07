@@ -1,278 +1,440 @@
 import { useEffect, useRef, useState } from 'react'
 import * as THREE from 'three'
-import { IsoView, ISO_YAW } from '../iso/engine'
-import { box, group, mat, pixelTex, rng } from '../iso/kit'
-import { animateWalk, billboard, building, BuildingSpec, bush, car, character, CharacterRig, lamp, palm, tower } from '../iso/models'
-import { Player, RIVALS } from '../game/state'
+import { CARS, Player } from '../game/state'
+import type { CityWorld, Lot, Place } from '../iso/cityTypes'
+import { buildCityWorld } from '../iso/cityWorld'
+import { bakedCar } from '../iso/props'
+import { IsoView } from '../iso/engine'
+import { animateWalk, character, CharacterRig } from '../iso/models'
 
-export type Place = 'home' | 'clothing' | 'dealership' | 'bar' | 'centre' | 'leaderboard'
+export type { Place } from '../iso/cityTypes'
 
-interface Lot { id: Place; label: string; x: number; z: number; spec?: BuildingSpec }
-const LOTS: Lot[] = [
-  { id: 'home', label: 'Home', x: -24, z: -6, spec: { w: 5, d: 4, h: 3.2, wall: '#f7e3c3', roof: '#e2483d', sign: 'Home', signBg: '#e2483d', seed: 2 } },
-  { id: 'clothing', label: 'Threads', x: -9, z: -8, spec: { w: 6, d: 5, h: 4.2, wall: '#ffd6e0', roof: '#b5338a', sign: 'Threads', signBg: '#b5338a', seed: 5 } },
-  { id: 'dealership', label: 'Motors', x: 10, z: -8, spec: { w: 8, d: 5, h: 3.8, wall: '#e3eef5', roof: '#2d6cdf', sign: 'Motors', signBg: '#2d6cdf', seed: 9, glassFront: true } },
-  { id: 'bar', label: 'The Dive', x: -12, z: 9, spec: { w: 6, d: 5, h: 3.4, wall: '#4a3b63', roof: '#ff9f43', sign: 'The Dive', signBg: '#ff9f43', seed: 13 } },
-  { id: 'centre', label: 'City Centre', x: 20, z: 10 },
-  { id: 'leaderboard', label: 'Leaderboard', x: 2, z: 7 },
-]
-const doorOf = (l: Lot) => (l.spec ? { x: l.x, z: l.z + l.spec.d / 2 + 1.2 } : l.id === 'centre' ? { x: l.x, z: 17.6 } : { x: l.x, z: l.z + 1.4 })
+// Where to put the player when they come back out of a building (kept across screen changes).
+let returnTo: { x: number; z: number; rotY: number } | null = null
 
-interface AABB { x0: number; x1: number; z0: number; z1: number }
-const blockers: AABB[] = []
-const block = (x: number, z: number, w: number, d: number, pad = 0.35) => blockers.push({ x0: x - w / 2 - pad, x1: x + w / 2 + pad, z0: z - d / 2 - pad, z1: z + d / 2 + pad })
+interface Vehicle { carId: string; mesh: THREE.Group; speed: number; maxSpeed: number }
 
-function water() {
-  const t = pixelTex(32, 32, (c) => {
-    c.fillStyle = '#1689a8'; c.fillRect(0, 0, 32, 32)
-    c.fillStyle = '#2aa3c2'
-    for (let i = 0; i < 10; i++) c.fillRect((i * 13) % 30, (i * 7) % 30, 4, 1)
-    c.fillStyle = '#7fd6ea'
-    for (let i = 0; i < 4; i++) c.fillRect((i * 11 + 5) % 30, (i * 9 + 3) % 30, 2, 1)
-  }, [40, 40])
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(320, 320), new THREE.MeshLambertMaterial({ map: t }))
-  m.rotation.x = -Math.PI / 2
-  m.position.y = -0.45
-  m.receiveShadow = true
-  return { mesh: m, tex: t }
-}
-
-function islandDisc(rx: number, rz: number, h: number, top: number, color: number) {
-  const geo = new THREE.CylinderGeometry(1, 1, h, 28)
-  const m = new THREE.Mesh(geo, mat(color))
-  m.scale.set(rx, 1, rz)
-  m.position.y = top - h / 2
-  m.receiveShadow = true
-  const edges = new THREE.LineSegments(new THREE.EdgesGeometry(geo, 30), new THREE.LineBasicMaterial({ color: new THREE.Color(color).multiplyScalar(0.5) }))
-  m.add(edges)
-  return m
-}
-
-function buildCity(centreUnlocked: boolean) {
-  blockers.length = 0
-  const g = new THREE.Group()
-  g.add(islandDisc(46, 31, 1.2, 0, 0xf3d9a4), islandDisc(40, 26, 1.2, 0.04, 0x6fbf6a))
-
-  // roads with lane markings
-  const road = 0x8d8d99
-  g.add(box(70, 0.06, 3.2, road, 0, 0.04, 2.5, { outline: false }), box(3.2, 0.06, 44, road, 0, 0.04, 0, { outline: false }))
-  for (let x = -33; x < 34; x += 3) if (Math.abs(x) > 2) g.add(box(1.4, 0.02, 0.18, 0xffffff, x, 0.1, 2.5, { outline: false, shadow: false }))
-  for (let z = -21; z < 22; z += 3) if (Math.abs(z - 2.5) > 2) g.add(box(0.18, 0.02, 1.4, 0xffffff, 0, 0.1, z, { outline: false, shadow: false }))
-  // driveways to each door
-  for (const l of LOTS) if (l.spec) g.add(box(1.8, 0.05, Math.abs(2.5 - (l.z + l.spec.d / 2)) + 0.2, 0xb8b4a8, l.x, 0.04, (2.5 + l.z + l.spec.d / 2) / 2, { outline: false }))
-
-  // shops and home
-  for (const l of LOTS) {
-    if (!l.spec) continue
-    const b = building(l.spec)
-    b.position.set(l.x, 0.04, l.z)
-    g.add(b)
-    block(l.x, l.z, l.spec.w, l.spec.d)
-  }
-  // dealership forecourt cars
-  ;['super', 'suv'].forEach((id, i) => {
-    const c = car(id)
-    c.position.set(7 + i * 6, 0.04, -3.6)
-    c.rotation.y = 0.6
-    g.add(c)
-    block(7 + i * 6, -3.6, 2.4, 3.2, 0)
-  })
-
-  // city centre: towers behind a gate
-  const towers: [number, number, number, number, number, string][] = [
-    [16, 7, 4, 4, 15, '#d9e2ef'], [22, 5.5, 4.5, 5, 22, '#c4d3e6'], [26.5, 10, 3.5, 3.5, 11, '#e8eef6'], [20.5, 11.5, 4, 3, 9, '#b7c8de'],
-  ]
-  towers.forEach(([x, z, w, d, h, wall], i) => {
-    const t = tower(w, d, h, wall, 30 + i)
-    t.position.set(x, 0.04, z)
-    g.add(t)
-    block(x, z, w, d)
-  })
-  const fence = centreUnlocked ? 0x2f8f5b : 0xe2483d
-  for (let x = 12.5; x <= 28; x += 1.1) if (Math.abs(x - 20) > 1.6) g.add(box(0.14, 1.3, 0.14, 0x3a3a50, x, 0.04, 16))
-  g.add(box(6.8, 0.12, 0.1, 0x3a3a50, 15.6, 1.2, 16), box(6.8, 0.12, 0.1, 0x3a3a50, 24.5, 1.2, 16))
-  g.add(box(0.5, 2.6, 0.5, 0xe8e4da, 18.3, 0.04, 16), box(0.5, 2.6, 0.5, 0xe8e4da, 21.7, 0.04, 16), box(3.9, 0.5, 0.5, 0xe8e4da, 20, 2.6, 16))
-  if (!centreUnlocked) g.add(box(2.9, 1.6, 0.12, fence, 20, 0.04, 16))
-  else g.add(box(2.9, 0.08, 0.12, fence, 20, 2.5, 16))
-  block(15.6, 16, 6.8, 0.4, 0.2)
-  block(24.5, 16, 7, 0.4, 0.2)
-  if (!centreUnlocked) block(20, 16, 3.4, 0.4, 0.2)
-  g.add(box(16, 0.05, 11, 0xd8d4c8, 20.5, 0.04, 9.5, { outline: false }))
-
-  // hotel (Phase 2 property, scenery for now)
-  const hotel = tower(5, 5, 12, '#7ec8e3', 51, 0xff6b57)
-  hotel.position.set(-29, 0.04, 8)
-  g.add(hotel)
-  block(-29, 8, 5, 5)
-
-  // leaderboard billboard
-  const bb = billboard('RANKS')
-  bb.position.set(2, 0.04, 7)
-  g.add(bb)
-  block(2, 7, 3.2, 0.4, 0.1)
-
-  // marina: pier + boat at the south shore
-  for (let z = 25; z < 36; z += 1) g.add(box(2.4, 0.2, 0.9, z % 2 ? 0x9b6a3e : 0x8b5a33, 4, -0.15, z))
-  for (const z of [27, 31, 35]) g.add(box(0.25, 0.9, 0.25, 0x6b4128, 2.7, -0.5, z), box(0.25, 0.9, 0.25, 0x6b4128, 5.3, -0.5, z))
-  g.add(group(box(2, 0.6, 4.4, 0xffffff, 7.6, -0.45, 31), box(1.4, 0.7, 1.6, 0x9fd8ec, 7.6, 0.15, 30.4), box(2.04, 0.12, 4.44, 0x2d6cdf, 7.6, -0.1, 31)))
-  // beach umbrellas & loungers
-  ;[[-14, 27], [-8, 28.5], [12, 27.5], [18, 26]].forEach(([x, z], i) => {
-    const col = [0xff6b57, 0xffd166, 0x2d6cdf, 0xb5338a][i]
-    g.add(box(0.12, 2, 0.12, 0xffffff, x, 0, z), box(2.2, 0.25, 2.2, col, x, 2, z), box(0.9, 0.15, 1.9, 0xffffff, x + 1.3, 0.25, z + 0.2))
-  })
-
-  // palms, bushes, lamps (seeded so the island looks the same every load)
-  const r = rng(7)
-  const palms: [number, number][] = [[-34, -4], [-30, -14], [-18, -16], [-2, -18], [4, -20], [24, -16], [32, -6], [35, 4], [-36, 6], [-22, 20], [-4, 22], [10, 21], [28, 20], [-4, -4], [6, 12], [-26, 14]]
-  palms.forEach(([x, z], i) => {
-    const p = palm(i + 3, 3.5 + r() * 2)
-    p.position.set(x, 0.04, z)
-    g.add(p)
-    block(x, z, 0.5, 0.5, 0.1)
-  })
-  for (let i = 0; i < 16; i++) {
-    const a = r() * Math.PI * 2
-    const x = Math.cos(a) * (28 + r() * 8)
-    const z = Math.sin(a) * (17 + r() * 6)
-    if (Math.abs(z - 2.5) > 3 && Math.abs(x) > 3) g.add(bush(x, z, 0.8 + r() * 0.6))
-  }
-  for (const x of [-28, -16, -4, 8, 20, 30]) g.add(lamp(x, 4.6))
-  return g
-}
+const SKY = 0xbfe3f0
+const WALK = 6
+const SPRINT = 11
+const GRAVITY = 24
 
 export function City({ player, centreUnlocked, enter }: { player: Player; centreUnlocked: boolean; enter: (p: Place) => void }) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
-  const btnRefs = useRef<Partial<Record<Place, HTMLButtonElement | null>>>({})
-  const viewRef = useRef<IsoView | null>(null)
-  const posRef = useRef(new THREE.Vector3(-24, 0, -1.6))
-  const keys = useRef(new Set<string>())
-  const [near, setNear] = useState<Lot | null>(null)
-  const nearRef = useRef<Lot | null>(null)
+  const mapRef = useRef<HTMLCanvasElement>(null)
+  const frameRef = useRef<HTMLDivElement>(null)
+  const tagRefs = useRef<Partial<Record<Place, HTMLButtonElement | null>>>({})
+  const [hint, setHint] = useState<{ text: string; key?: string } | null>(null)
+  const [speed, setSpeed] = useState<number | null>(null)
+  const enterRef = useRef(enter)
+  enterRef.current = enter
 
   useEffect(() => {
-    const v = new IsoView(canvasRef.current!, { pixelScale: 2.5, viewHeight: 17, background: 0x1689a8, shadowSize: 22 })
-    viewRef.current = v
-    const world = buildCity(centreUnlocked)
-    const w = water()
-    v.scene.add(world, w.mesh)
+    const v = new IsoView(canvasRef.current!, { pixelScale: 2.5, perspective: 55, background: SKY, shadowSize: 45 })
+    v.scene.fog = new THREE.Fog(SKY, 90, 260)
+    v.sun.shadow.mapSize.set(2048, 2048)
+    v.sun.shadow.map?.dispose()
+    ;(v.sun.shadow as any).map = null
 
-    // rival islanders strolling between two points
-    const npcs = RIVALS.slice(0, 4).map((rv, i) => {
-      const c = character(rv.look)
-      const path = [[-4, 12], [6, -2], [-18, 4], [14, 4]][i]
-      const path2 = [[-4, 18], [6, -14], [-18, -2], [26, 3.5]][i]
-      v.scene.add(c)
-      return { c, a: new THREE.Vector3(path[0], 0.04, path[1]), b: new THREE.Vector3(path2[0], 0.04, path2[1]), phase: i * 1.7 }
-    })
-    v.addUpdater((dt, t) => {
-      w.tex.offset.x = (w.tex.offset.x + dt * 0.01) % 1
-      for (const n of npcs) {
-        const k = (Math.sin(t * 0.25 + n.phase) + 1) / 2
-        const prev = n.c.position.clone()
-        n.c.position.lerpVectors(n.a, n.b, k)
-        const d = n.c.position.clone().sub(prev)
-        if (d.lengthSq() > 1e-6) n.c.rotation.y = Math.atan2(d.x, d.z)
-        animateWalk(n.c, true, dt * 0.6)
-      }
-    })
+    const world: CityWorld = worldFor(centreUnlocked)
+    v.scene.add(world.group)
+    const cam = v.camera as THREE.PerspectiveCamera
 
-    const down = (e: KeyboardEvent) => {
-      const k = e.key.toLowerCase()
-      if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'w', 'a', 's', 'd'].includes(k)) {
-        keys.current.add(k)
-        e.preventDefault()
-      } else if ((k === 'e' || k === 'enter') && nearRef.current && document.activeElement?.tagName !== 'BUTTON') enter(nearRef.current.id)
+    // ---------- collision helpers ----------
+    const blocked = (x: number, z: number, r: number) =>
+      !world.isLand(x, z) || world.blockers.some((b) => x > b.x0 - r && x < b.x1 + r && z > b.z0 - r && z < b.z1 + r)
+
+    // camera collision only cares about big footprints (buildings), not poles and palms
+    const walls = world.blockers.filter((b) => (b.x1 - b.x0) * (b.z1 - b.z0) > 6)
+    const camHit = (x: number, z: number) => walls.some((b) => x > b.x0 - 0.4 && x < b.x1 + 0.4 && z > b.z0 - 0.4 && z < b.z1 + 0.4)
+
+    // ---------- vehicles the player can drive ----------
+    const vehicles: Vehicle[] = []
+    const addVehicle = (carId: string, x: number, z: number, rotY: number) => {
+      const mesh = bakedCar(carId)
+      mesh.position.set(x, 0.04, z)
+      mesh.rotation.y = rotY
+      v.scene.add(mesh)
+      const spec = CARS.find((c) => c.id === carId)
+      const maxSpeed = spec?.kind === 'super' ? 46 : spec?.kind === 'coupe' ? 38 : spec?.kind === 'suv' ? 30 : 26
+      vehicles.push({ carId, mesh, speed: 0, maxSpeed })
     }
-    const up = (e: KeyboardEvent) => keys.current.delete(e.key.toLowerCase())
-    window.addEventListener('keydown', down)
-    window.addEventListener('keyup', up)
-    v.start(30)
-    return () => {
-      window.removeEventListener('keydown', down)
-      window.removeEventListener('keyup', up)
-      v.dispose()
-    }
-  }, [centreUnlocked, enter])
+    if (player.car) addVehicle(player.car, world.homeParking.x, world.homeParking.z, world.homeParking.rotY)
+    world.parked.forEach((p) => addVehicle(p.carId, p.x, p.z, p.rotY))
 
-  // the player (rebuilt when the look changes) + movement and camera follow
-  useEffect(() => {
-    const v = viewRef.current!
+    // ---------- player ----------
     const me = character(player.look) as CharacterRig
     v.scene.add(me)
-    const fwd = new THREE.Vector3(-Math.sin(ISO_YAW), 0, -Math.cos(ISO_YAW))
-    const right = new THREE.Vector3(Math.cos(ISO_YAW), 0, -Math.sin(ISO_YAW))
-    const stop = v.addUpdater((dt) => {
-      const k = keys.current
-      const ix = (k.has('arrowright') || k.has('d') ? 1 : 0) - (k.has('arrowleft') || k.has('a') ? 1 : 0)
-      const iy = (k.has('arrowup') || k.has('w') ? 1 : 0) - (k.has('arrowdown') || k.has('s') ? 1 : 0)
-      const p = posRef.current
-      const moving = ix !== 0 || iy !== 0
-      if (moving) {
-        const dir = fwd.clone().multiplyScalar(iy).add(right.clone().multiplyScalar(ix)).normalize()
-        const n = p.clone().addScaledVector(dir, 8 * dt)
-        const inIsland = (n.x / 40) ** 2 + (n.z / 26.5) ** 2 <= 1
-        const hit = blockers.some((b) => n.x > b.x0 && n.x < b.x1 && n.z > b.z0 && n.z < b.z1)
-        if (inIsland && !hit) p.copy(n)
-        me.rotation.y = Math.atan2(dir.x, dir.z)
-      }
-      animateWalk(me, moving, dt)
-      me.position.set(p.x, 0.04, p.z)
-      v.target.set(p.x, 1, p.z)
-      v.placeCamera()
+    const start = returnTo ?? world.spawn // last door used (home's door once you come out of your room)
+    const pos = new THREE.Vector3(start.x, 0, start.z)
+    const vel = new THREE.Vector3()
+    let velY = 0
+    let facing = start.rotY
+    let driving: Vehicle | null = null
 
-      // which door are we standing at?
-      const found = LOTS.find((l) => {
-        const d = doorOf(l)
-        return Math.hypot(d.x - p.x, d.z - p.z) < 2.6
-      }) ?? null
-      if (found !== nearRef.current) {
-        nearRef.current = found
-        setNear(found)
+    // ---------- camera rig (GTA-style chase cam, mouse to orbit, wheel to zoom) ----------
+    let camYaw = facing + Math.PI
+    let camPitch = 0.32
+    let camDist = 9
+    let dragging = false
+    let lastDrag = 0
+    const camPos = new THREE.Vector3()
+    const lookAt = new THREE.Vector3()
+    let camReady = false
+
+    // start with the camera on whichever side has a clear view (not inside the house behind us)
+    {
+      const free = (yaw: number) => {
+        for (let d = 0.8; d <= camDist; d += 0.4) if (camHit(pos.x + Math.sin(yaw) * Math.cos(camPitch) * d, pos.z + Math.cos(yaw) * Math.cos(camPitch) * d)) return false
+        return true
       }
-      // keep click targets glued to buildings
-      const cr = v.canvas.getBoundingClientRect()
-      for (const l of LOTS) {
-        const el = btnRefs.current[l.id]
+      const options = [facing + Math.PI, facing + Math.PI * 0.75, facing + Math.PI * 1.25, facing + Math.PI / 2, facing - Math.PI / 2, facing]
+      camYaw = options.find(free) ?? camYaw
+    }
+
+    const keys = new Set<string>()
+    const down = (e: KeyboardEvent) => {
+      if ((e.target as HTMLElement)?.tagName === 'INPUT') return
+      const k = e.key.toLowerCase()
+      if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' ', 'w', 'a', 's', 'd', 'shift'].includes(k)) e.preventDefault()
+      if (e.repeat) return
+      keys.add(k)
+      if (k === 'f') toggleCar()
+      if (k === 'e' && !driving) {
+        const lot = nearLot()
+        if (lot) {
+          returnTo = { x: lot.door.x, z: lot.door.z, rotY: facing + Math.PI }
+          enterRef.current(lot.id)
+        }
+      }
+      if (k === ' ' && !driving && pos.y <= 0.001) velY = 8
+    }
+    const up = (e: KeyboardEvent) => keys.delete(e.key.toLowerCase())
+    const frame = frameRef.current!
+    const pdown = (e: PointerEvent) => {
+      if ((e.target as HTMLElement).closest('button')) return
+      dragging = true
+      frame.setPointerCapture(e.pointerId)
+    }
+    const pmove = (e: PointerEvent) => {
+      if (!dragging) return
+      camYaw -= e.movementX * 0.006
+      camPitch = THREE.MathUtils.clamp(camPitch + e.movementY * 0.004, 0.08, 1.1)
+      lastDrag = performance.now()
+    }
+    const pup = () => (dragging = false)
+    const wheel = (e: WheelEvent) => {
+      e.preventDefault()
+      camDist = THREE.MathUtils.clamp(camDist + Math.sign(e.deltaY) * 1.2, 5, 22)
+    }
+    window.addEventListener('keydown', down)
+    window.addEventListener('keyup', up)
+    frame.addEventListener('pointerdown', pdown)
+    frame.addEventListener('pointermove', pmove)
+    frame.addEventListener('pointerup', pup)
+    frame.addEventListener('wheel', wheel, { passive: false })
+
+    function nearLot(): Lot | null {
+      return world.lots.find((l) => Math.hypot(l.door.x - pos.x, l.door.z - pos.z) < 3) ?? null
+    }
+    function nearCar(): Vehicle | null {
+      let best: Vehicle | null = null
+      let bd = 4
+      for (const c of vehicles) {
+        const d = Math.hypot(c.mesh.position.x - pos.x, c.mesh.position.z - pos.z)
+        if (d < bd) (bd = d), (best = c)
+      }
+      return best
+    }
+    function toggleCar() {
+      if (driving) {
+        // step out on the driver's side, or wherever is free
+        const m = driving.mesh
+        const sides = [1, -1, 0].map((s) => {
+          const a = m.rotation.y + (s === 0 ? Math.PI : (s * Math.PI) / 2)
+          const r = s === 0 ? 3 : 2
+          return new THREE.Vector3(m.position.x + Math.sin(a) * r, 0, m.position.z + Math.cos(a) * r)
+        })
+        const spot = sides.find((p) => !blocked(p.x, p.z, 0.3))
+        if (!spot) return
+        pos.copy(spot)
+        driving.speed = 0
+        driving = null
+        me.visible = true
+        facing = m.rotation.y
+        setSpeed(null)
+      } else {
+        const c = nearCar()
+        if (!c) return
+        driving = c
+        me.visible = false
+        camYaw = c.mesh.rotation.y + Math.PI
+      }
+    }
+
+    // ---------- minimap (static land + roads, drawn rotated each frame) ----------
+    const S = world.size
+    const mapScale = 2 // map px per world unit
+    const base = document.createElement('canvas')
+    base.width = Math.ceil((S.maxX - S.minX + 40) * mapScale)
+    base.height = Math.ceil((S.maxZ - S.minZ + 40) * mapScale)
+    const bctx = base.getContext('2d')!
+    const toMap = (x: number, z: number) => [(x - S.minX + 20) * mapScale, (z - S.minZ + 20) * mapScale] as const
+    bctx.fillStyle = '#1f7fa0'
+    bctx.fillRect(0, 0, base.width, base.height)
+    for (let x = S.minX - 20; x < S.maxX + 20; x += 1.5)
+      for (let z = S.minZ - 20; z < S.maxZ + 20; z += 1.5)
+        if (world.isLand(x, z)) {
+          const [mx, mz] = toMap(x, z)
+          bctx.fillStyle = '#7cc47a'
+          bctx.fillRect(mx, mz, 1.5 * mapScale + 0.5, 1.5 * mapScale + 0.5)
+        }
+    bctx.strokeStyle = '#e8e4da'
+    bctx.lineWidth = 3 * mapScale
+    bctx.lineCap = 'round'
+    for (const r of world.roads) {
+      bctx.beginPath()
+      r.forEach(([x, z], i) => {
+        const [mx, mz] = toMap(x, z)
+        i ? bctx.lineTo(mx, mz) : bctx.moveTo(mx, mz)
+      })
+      bctx.stroke()
+    }
+    for (const b of world.blockers) {
+      const w = b.x1 - b.x0
+      const d = b.z1 - b.z0
+      if (w * d < 6) continue
+      const [mx, mz] = toMap(b.x0, b.z0)
+      bctx.fillStyle = '#5b5a78'
+      bctx.fillRect(mx, mz, w * mapScale, d * mapScale)
+    }
+    const lotColour: Record<Place, string> = { home: '#ff6b57', clothing: '#b5338a', dealership: '#2d6cdf', bar: '#ff9f43', centre: '#ffd166', leaderboard: '#2f8f5b' }
+    const mctx = mapRef.current!.getContext('2d')!
+    const drawMap = () => {
+      const c = mapRef.current!
+      const W = c.width
+      mctx.save()
+      mctx.fillStyle = '#1f7fa0'
+      mctx.fillRect(0, 0, W, W)
+      mctx.translate(W / 2, W / 2)
+      mctx.rotate(camYaw) // map turns with the camera so 'up' is where you're looking
+      const [px, pz] = toMap(pos.x, pos.z)
+      mctx.drawImage(base, -px, -pz)
+      for (const l of world.lots) {
+        const [lx, lz] = toMap(l.door.x, l.door.z)
+        mctx.fillStyle = lotColour[l.id]
+        mctx.strokeStyle = '#1d1b3a'
+        mctx.lineWidth = 2
+        mctx.beginPath()
+        mctx.arc(lx - px, lz - pz, 5, 0, Math.PI * 2)
+        mctx.fill()
+        mctx.stroke()
+      }
+      // player arrow at the centre, pointing where the player (or car) faces
+      const heading = driving ? driving.mesh.rotation.y : facing
+      mctx.rotate(Math.PI - heading)
+      mctx.fillStyle = '#ffffff'
+      mctx.strokeStyle = '#1d1b3a'
+      mctx.lineWidth = 2
+      mctx.beginPath()
+      mctx.moveTo(0, -8)
+      mctx.lineTo(6, 6)
+      mctx.lineTo(0, 3)
+      mctx.lineTo(-6, 6)
+      mctx.closePath()
+      mctx.fill()
+      mctx.stroke()
+      mctx.restore()
+    }
+
+    // ---------- main loop ----------
+    let lastHint = ''
+    let lastSpeed = -1
+    const stop = v.addUpdater((dt, t) => {
+      world.update(dt, t)
+      const ix = (keys.has('d') || keys.has('arrowright') ? 1 : 0) - (keys.has('a') || keys.has('arrowleft') ? 1 : 0)
+      const iy = (keys.has('w') || keys.has('arrowup') ? 1 : 0) - (keys.has('s') || keys.has('arrowdown') ? 1 : 0)
+
+      if (driving) {
+        const c = driving
+        const m = c.mesh
+        const throttle = iy
+        if (throttle > 0) c.speed += (c.speed < 0 ? 40 : 16) * dt
+        else if (throttle < 0) c.speed -= (c.speed > 0 ? 34 : 10) * dt
+        else c.speed -= Math.sign(c.speed) * Math.min(Math.abs(c.speed), 6 * dt)
+        if (keys.has(' ')) c.speed -= Math.sign(c.speed) * Math.min(Math.abs(c.speed), 40 * dt)
+        c.speed = THREE.MathUtils.clamp(c.speed, -10, c.maxSpeed)
+        const grip = Math.min(1, Math.abs(c.speed) / 5)
+        m.rotation.y -= ix * 1.9 * grip * dt * Math.sign(c.speed || 1)
+        const fx = Math.sin(m.rotation.y)
+        const fz = Math.cos(m.rotation.y)
+        const nx = m.position.x + fx * c.speed * dt
+        const nz = m.position.z + fz * c.speed * dt
+        // probe the nose (or tail when reversing) as well as the centre
+        const probe = c.speed >= 0 ? 1.6 : -1.6
+        if (blocked(nx, nz, 0.8) || blocked(nx + fx * probe, nz + fz * probe, 0.4)) c.speed *= -0.25
+        else m.position.set(nx, 0.04, nz)
+        m.rotation.z = THREE.MathUtils.lerp(m.rotation.z, ix * grip * 0.05, 0.2) // body roll
+        pos.set(m.position.x, 0, m.position.z)
+        facing = m.rotation.y
+        if (!dragging && performance.now() - lastDrag > 1200) camYaw = lerpAngle(camYaw, m.rotation.y + (c.speed < -1 ? 0 : Math.PI), 1 - Math.exp(-dt * 4))
+        const kmh = Math.round(Math.abs(c.speed) * 3.6)
+        if (kmh !== lastSpeed) {
+          lastSpeed = kmh
+          setSpeed(kmh)
+        }
+      } else {
+        const fwd = new THREE.Vector3(-Math.sin(camYaw), 0, -Math.cos(camYaw))
+        const right = new THREE.Vector3(Math.cos(camYaw), 0, -Math.sin(camYaw))
+        const want = fwd.multiplyScalar(iy).add(right.multiplyScalar(ix))
+        const moving = want.lengthSq() > 0
+        if (moving) want.normalize().multiplyScalar(keys.has('shift') ? SPRINT : WALK)
+        vel.lerp(want, 1 - Math.exp(-dt * 12))
+        // slide along walls: resolve x and z separately
+        const nx = pos.x + vel.x * dt
+        if (!blocked(nx, pos.z, 0.35)) pos.x = nx
+        else vel.x = 0
+        const nz = pos.z + vel.z * dt
+        if (!blocked(pos.x, nz, 0.35)) pos.z = nz
+        else vel.z = 0
+        velY -= GRAVITY * dt
+        pos.y = Math.max(0, pos.y + velY * dt)
+        if (pos.y === 0) velY = Math.max(0, velY)
+        const sp = Math.hypot(vel.x, vel.z)
+        if (sp > 0.5) facing = lerpAngle(facing, Math.atan2(vel.x, vel.z), 1 - Math.exp(-dt * 14))
+        animateWalk(me, sp > 0.5 && pos.y === 0, dt * (sp / WALK))
+        me.position.set(pos.x, 0.04 + pos.y, pos.z)
+        me.rotation.y = facing
+        // camera drifts behind the player while they run forward
+        if (moving && iy > 0 && !dragging && performance.now() - lastDrag > 1500) camYaw = lerpAngle(camYaw, facing + Math.PI, 1 - Math.exp(-dt * 1.5))
+      }
+
+      // chase camera with smoothing and a speed-based FOV kick
+      let dist = driving ? Math.max(camDist, 10) : camDist
+      const focusY = driving ? 1.6 : 1.7 + pos.y * 0.5
+      // pull the camera in front of any wall between it and the player
+      for (let d = 0.8; d <= dist; d += 0.4) {
+        const hx = pos.x + Math.sin(camYaw) * Math.cos(camPitch) * d
+        const hz = pos.z + Math.cos(camYaw) * Math.cos(camPitch) * d
+        if (camHit(hx, hz)) {
+          dist = Math.max(1.6, d - 0.6)
+          break
+        }
+      }
+      const desired = new THREE.Vector3(
+        pos.x + Math.sin(camYaw) * Math.cos(camPitch) * dist,
+        focusY + Math.sin(camPitch) * dist,
+        pos.z + Math.cos(camYaw) * Math.cos(camPitch) * dist,
+      )
+      const k = camReady ? 1 - Math.exp(-dt * (driving ? 6 : 10)) : 1
+      camPos.lerp(desired, k)
+      lookAt.lerp(new THREE.Vector3(pos.x, focusY, pos.z), camReady ? 1 - Math.exp(-dt * 14) : 1)
+      camReady = true
+      cam.position.copy(camPos)
+      cam.lookAt(lookAt)
+      const fov = 55 + (driving ? Math.min(14, Math.abs(driving.speed) * 0.35) : 0)
+      if (Math.abs(cam.fov - fov) > 0.05) {
+        cam.fov = THREE.MathUtils.lerp(cam.fov, fov, 0.1)
+        cam.updateProjectionMatrix()
+      }
+      v.sunAt(new THREE.Vector3(pos.x, 0, pos.z))
+
+      // prompts
+      let h = ''
+      let key: string | undefined
+      if (driving) (h = 'to get out'), (key = 'F')
+      else {
+        const lot = nearLot()
+        const c = nearCar()
+        if (lot) (h = `to enter ${lot.label}`), (key = 'E')
+        else if (c) (h = 'to get in the car'), (key = 'F')
+      }
+      if (h + key !== lastHint) {
+        lastHint = h + key
+        setHint(h ? { text: h, key } : null)
+      }
+
+      // floating building tags
+      const r = v.canvas.getBoundingClientRect()
+      const tmp = new THREE.Vector3()
+      for (const l of world.lots) {
+        const el = tagRefs.current[l.id]
         if (!el) continue
-        const s = new THREE.Vector3(l.x, l.id === 'centre' ? 6 : 2, l.id === 'centre' ? 12 : l.z).project(v.camera)
-        const sx = ((s.x + 1) / 2) * cr.width
-        const sy = ((1 - s.y) / 2) * cr.height
-        el.style.transform = `translate(${sx}px, ${sy}px) translate(-50%, -50%)`
+        tmp.set(l.labelPos.x, l.labelPos.y, l.labelPos.z)
+        const d = tmp.distanceTo(cam.position)
+        tmp.project(cam)
+        const visible = tmp.z < 1 && d < 90 && Math.abs(tmp.x) < 1.1 && Math.abs(tmp.y) < 1.1
+        el.style.opacity = visible ? String(Math.min(1, (90 - d) / 25)) : '0'
+        el.style.pointerEvents = visible ? 'auto' : 'none'
+        el.style.transform = `translate(${((tmp.x + 1) / 2) * r.width}px, ${((1 - tmp.y) / 2) * r.height}px) translate(-50%, -50%)`
       }
+      drawMap()
     })
+
+    if (import.meta.env.DEV) (window as any).__city = { pos, vehicles, keys, get driving() { return driving }, toggleCar, cam } // test hook, dev only
+    v.start(30)
     return () => {
       stop()
-      v.scene.remove(me)
+      window.removeEventListener('keydown', down)
+      window.removeEventListener('keyup', up)
+      frame.removeEventListener('pointerdown', pdown)
+      frame.removeEventListener('pointermove', pmove)
+      frame.removeEventListener('pointerup', pup)
+      frame.removeEventListener('wheel', wheel)
+      v.scene.remove(world.group)
+      vehicles.forEach((c) => v.scene.remove(c.mesh))
+      v.dispose()
     }
-  }, [JSON.stringify(player.look), centreUnlocked]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [centreUnlocked, JSON.stringify(player.look), player.car]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  // parked car outside home
-  useEffect(() => {
-    const v = viewRef.current!
-    if (!player.car) return
-    const c = car(player.car)
-    c.position.set(-20, 0.04, -4.2)
-    c.rotation.y = Math.PI / 2
-    v.scene.add(c)
-    return () => {
-      v.scene.remove(c)
-    }
-  }, [player.car, centreUnlocked])
+  const LOT_LABELS: Record<Place, string> = { home: 'Home', clothing: 'Threads', dealership: 'Motors', bar: 'The Dive', centre: centreUnlocked ? 'City Centre' : 'City Centre · locked', leaderboard: 'Leaderboard' }
 
   return (
     <div className="city">
-      <div className="iso-frame city-frame">
-        <canvas ref={canvasRef} className="iso-canvas" role="img" aria-label="Island city" />
-        {LOTS.map((l) => (
-          <button key={l.id} ref={(el) => (btnRefs.current[l.id] = el)} className="place-btn" onClick={() => enter(l.id)} aria-label={`Enter ${l.label}`}>
-            {l.label}
-            {l.id === 'centre' && !centreUnlocked && ' · locked'}
+      <div className="iso-frame city-frame" ref={frameRef}>
+        <canvas ref={canvasRef} className="iso-canvas" role="img" aria-label="Island city, third-person view" />
+        {(Object.keys(LOT_LABELS) as Place[]).map((id) => (
+          <button key={id} ref={(el) => (tagRefs.current[id] = el)} className="place-btn" style={{ opacity: 0 }} onClick={() => {
+              const lot = worldFor(centreUnlocked).lots.find((l) => l.id === id)
+              if (lot) returnTo = { x: lot.door.x, z: lot.door.z, rotY: 0 }
+              enter(id)
+            }} aria-label={`Enter ${LOT_LABELS[id]}`}>
+            {LOT_LABELS[id]}
           </button>
         ))}
+        <canvas ref={mapRef} width={150} height={150} className="minimap" aria-hidden />
+        {speed !== null && (
+          <div className="speedo" aria-live="off">
+            <strong>{speed}</strong>
+            <span>km/h</span>
+          </div>
+        )}
+        {hint && (
+          <p className="prompt" role="status">
+            Press <kbd>{hint.key}</kbd> {hint.text}
+          </p>
+        )}
       </div>
-      <p className="city-hint" role="status">
-        {near ? <>Press <kbd>E</kbd> to enter {near.label}</> : <>Walk with <kbd>WASD</kbd> or arrow keys · click a building name to go in</>}
+      <p className="city-hint">
+        <kbd>WASD</kbd> move · <kbd>Shift</kbd> sprint · <kbd>Space</kbd> jump / handbrake · <kbd>F</kbd> get in or out of a car · <kbd>E</kbd> enter · drag to look around · scroll to zoom
       </p>
     </div>
   )
+}
+
+// Building the island takes ~0.4 s, so build it once per gate state and reuse it.
+const worlds = new Map<boolean, CityWorld>()
+function worldFor(unlocked: boolean) {
+  let w = worlds.get(unlocked)
+  if (!w) {
+    w = buildCityWorld(unlocked)
+    worlds.set(unlocked, w)
+  }
+  return w
+}
+
+function lerpAngle(a: number, b: number, t: number) {
+  let d = ((b - a + Math.PI) % (Math.PI * 2)) - Math.PI
+  if (d < -Math.PI) d += Math.PI * 2
+  return a + d * t
 }

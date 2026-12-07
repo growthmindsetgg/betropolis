@@ -59,7 +59,9 @@ Submissions close **Tue Dec 8 2026, 4:00pm ET**. Needs at least one link (GitHub
 
 ## Repo layout and conventions
 
-- `app/` — Vite + React + TypeScript web game. 2D canvas city (cheap, fast). Game state in `localStorage`.
+- `app/` — Vite + React + TypeScript web game. Game state in `localStorage`.
+  - `src/iso/` — three.js world drawn at low resolution and upscaled with nearest-neighbour ("pixelated blocky 3D"). `engine.ts` (view, isometric or perspective camera), `kit.ts` (boxes, pixel textures, `bakeStatic`), `models.ts` (characters, cars, buildings), `props.ts` + `cityWorld.ts` (the island city; contract in `cityTypes.ts`), `portrait.ts` (shared renderer for avatar/car/hat images).
+  - Room is isometric; the city uses a third-person chase camera with walking, sprinting, jumping and driving.
 - `programs/betropolis/` — Anchor program: prediction markets + head-to-head escrow. Single `lib.rs` so it can be pasted into Solana Playground (https://beta.solpg.io) to build/deploy on devnet.
 - Frontend runs in **simulation mode** until `VITE_PROGRAM_ID` and the IDL (`app/src/chain/idl.json`) are set; then the PC and bar use devnet.
 - Keep credits low: small focused changes, no new heavy dependencies without reason.
