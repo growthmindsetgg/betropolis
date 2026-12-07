@@ -25,7 +25,7 @@ h2 { font-size: 1.5rem; }
 h3 { font-size: 1.05rem; }
 button, input, select { font: inherit; color: inherit; }
 :focus-visible { outline: 3px solid var(--sun); outline-offset: 2px; }
-kbd { font-family: inherit; font-weight: 800; background: var(--paper); border: 2px solid var(--ink); border-radius: 6px; padding: 0 6px; }
+kbd { font-family: inherit; font-weight: 800; color: var(--ink); background: var(--paper); border: 2px solid var(--ink); border-radius: 6px; padding: 0 6px; }
 
 /* ---- primitives ---- */
 .panel { background: var(--paper); border: 3px solid var(--ink); border-radius: var(--r); box-shadow: var(--shadow); padding: 1rem; }
@@ -90,7 +90,7 @@ legend { font-weight: 800; font-size: 0.9rem; margin-bottom: 0.15rem; }
 /* ---- room ---- */
 .room { position: relative; width: min(1000px, 100%); }
 .room-svg { width: 100%; display: block; border: 4px solid var(--ink); border-radius: var(--r); box-shadow: 6px 6px 0 var(--ink); }
-.room-avatar { position: absolute; left: 49%; bottom: 14%; pointer-events: none; }
+
 .room-note { color: var(--paper); font-weight: 700; text-align: center; }
 .hotspot { cursor: pointer; }
 .hotspot:hover > *, .hotspot:focus-visible > * { filter: brightness(1.12); }
@@ -162,3 +162,23 @@ legend { font-weight: 800; font-size: 0.9rem; margin-bottom: 0.15rem; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* ---- pixel-isometric views ---- */
+.iso-frame { position: relative; width: 100%; aspect-ratio: 16 / 10; border: 4px solid var(--ink); border-radius: var(--r); box-shadow: 6px 6px 0 var(--ink); overflow: hidden; background: #9fb4c0; }
+.iso-canvas { display: block; width: 100%; height: 100%; image-rendering: pixelated; }
+.stage-canvas { display: block; image-rendering: pixelated; }
+.hotspot-btn { position: absolute; background: transparent; border: 0; padding: 0; cursor: pointer; border-radius: 6px; }
+.hotspot-btn:hover, .hotspot-btn:focus-visible { background: rgba(255, 209, 102, 0.14); outline: 2px dashed var(--sun); outline-offset: 0; }
+.hotspot-btn .tag {
+  position: absolute; left: 50%; top: -6px; transform: translate(-50%, -100%); white-space: nowrap;
+  background: var(--ink); color: var(--paper); font-weight: 800; font-size: 0.75rem; padding: 0.1rem 0.45rem; border-radius: 4px;
+  box-shadow: 2px 2px 0 rgba(0, 0, 0, 0.35); pointer-events: none;
+}
+.hotspot-btn:hover .tag, .hotspot-btn:focus-visible .tag { background: var(--sun); color: var(--ink); }
+.avatar { image-rendering: pixelated; }
+.city-frame { aspect-ratio: 16 / 9; background: #1689a8; }
+.place-btn {
+  position: absolute; left: 0; top: 0; background: var(--paper); border: 2px solid var(--ink); border-radius: 6px; box-shadow: 2px 2px 0 var(--ink);
+  font-weight: 800; font-size: 0.75rem; padding: 0.05rem 0.45rem; cursor: pointer; white-space: nowrap; will-change: transform;
+}
+.place-btn:hover, .place-btn:focus-visible { background: var(--sun); }

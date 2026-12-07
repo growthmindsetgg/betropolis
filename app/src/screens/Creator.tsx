@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Avatar } from '../game/Avatar'
+import { AvatarStage } from '../game/Avatar'
 import { Dispatch, FACES, HAIR_COLORS, HAIRS, Look, OUTFITS, SKINS, STARTING_CASH, TRAITS, TraitId } from '../game/state'
 
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1)
@@ -32,7 +32,7 @@ export function Creator({ dispatch }: { dispatch: Dispatch }) {
       <section className="creator-stage">
         <h1 className="logo">Betropolis</h1>
         <div className="mirror">
-          <Avatar look={look} size={300} />
+          <AvatarStage look={look} height={340} />
         </div>
         <p className="stage-name">{name.trim() || 'Newcomer'} · {TRAITS[trait].name}</p>
       </section>
