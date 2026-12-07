@@ -13,3 +13,4 @@ id.json
 .claude/settings.local.json
 *.tsbuildinfo
 .vercel/
+.vite/
