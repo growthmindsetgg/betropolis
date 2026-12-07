@@ -1,0 +1,59 @@
+// One shared offscreen renderer that turns characters, cars and hats into small pixel images,
+// so HUD, shop grids and leaderboards don't each need a WebGL context.
+import * as THREE from 'three'
+import type { HatId, Look } from '../game/state'
+import { car, character, hatOnly } from './models'
+
+let r: THREE.WebGLRenderer | null = null
+const cache = new Map<string, string>()
+const scene = new THREE.Scene()
+scene.add(new THREE.HemisphereLight(0xffffff, 0x8a6a4a, 2.2))
+const key = new THREE.DirectionalLight(0xfff1d6, 1.6)
+key.position.set(-3, 6, 5)
+scene.add(key)
+
+function shoot(obj: THREE.Object3D, w: number, h: number, viewH: number, centerY: number, yaw = 0.5, elev = 0.25) {
+  if (!r) {
+    r = new THREE.WebGLRenderer({ antialias: false, alpha: true, preserveDrawingBuffer: true })
+    r.setPixelRatio(1)
+  }
+  r.setSize(w, h, false)
+  const aspect = w / h
+  const cam = new THREE.OrthographicCamera((-viewH * aspect) / 2, (viewH * aspect) / 2, viewH / 2, -viewH / 2, 0.1, 100)
+  cam.position.set(Math.sin(yaw) * 20 * Math.cos(elev), centerY + Math.sin(elev) * 20, Math.cos(yaw) * 20 * Math.cos(elev))
+  cam.lookAt(0, centerY, 0)
+  scene.add(obj)
+  r.render(scene, cam)
+  scene.remove(obj)
+  return r.domElement.toDataURL()
+}
+
+export function portraitOf(look: Look) {
+  const k = 'c' + JSON.stringify(look)
+  let u = cache.get(k)
+  if (!u) {
+    u = shoot(character(look), 40, 60, 2.9, 1.25)
+    cache.set(k, u)
+  }
+  return u
+}
+
+export function carImage(carId: string) {
+  const k = 'car' + carId
+  let u = cache.get(k)
+  if (!u) {
+    u = shoot(car(carId), 72, 44, 3.2, 0.7, 0.9, 0.45)
+    cache.set(k, u)
+  }
+  return u
+}
+
+export function hatImage(id: HatId) {
+  const k = 'hat' + id
+  let u = cache.get(k)
+  if (!u) {
+    u = shoot(hatOnly(id), 36, 24, 1.3, 0.25, 0.5, 0.35)
+    cache.set(k, u)
+  }
+  return u
+}

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { ChainClient, Challenge } from '../chain/types'
-import { Avatar, CarSprite, Hat } from '../game/Avatar'
+import { Avatar, CarSprite, HatIcon } from '../game/Avatar'
 import { CARS, CENTRE_RANK, Dispatch, HATS, maxChallengeSol, OUTFITS, Player, priceFor, RIVALS, TRAITS } from '../game/state'
 
 export function Shell({ title, onLeave, children }: { title: string; onLeave: () => void; children: React.ReactNode }) {
@@ -59,7 +59,7 @@ export function Clothing({ player, dispatch, onLeave }: { player: Player; dispat
               const owned = player.hats.includes(h.id)
               return (
                 <div key={h.id} className="item panel">
-                  <svg viewBox="0 0 100 50" width={90} height={45} aria-hidden><g transform="translate(0 12)"><Hat hat={h.id} /></g></svg>
+                  <HatIcon hat={h.id} width={84} />
                   <strong>{h.name}</strong>
                   {owned ? (
                     <button className="btn small" disabled={player.look.hat === h.id} onClick={() => wear({ hat: h.id })}>{player.look.hat === h.id ? 'Wearing' : 'Wear'}</button>
