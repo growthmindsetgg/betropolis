@@ -544,7 +544,8 @@ export function buildCityWorld(centreUnlocked: boolean): CityWorld {
     const t1 = apt(-79, -39, 12, 18, 15, 'pink', ROOFS[0])
     roofSign('Yes or No?', '#ff6b57', '#ffffff', -79, t1, -33, 7, 2.4, 0)
     apt(-62, -45, 15, 10, 12, 'mint', ROOFS[2])
-    apt(-62, -31.5, 14, 7, 9, 'butter', ROOFS[1])
+    const arena = shop(-62, -30, 'S', 12, 6, 4.5, 'pink', ROOFS[1], 'The Arena', '#9945ff', 0xff4fd8)
+    lot('arena', 'The Arena', arena, -62, Y_G + 6, -30)
     tree(-56, -37.5)
     tree(-67.5, -37.5)
     const t2 = apt(-32, -44, 12, 12, 18, 'cream', ROOFS[3])
@@ -923,7 +924,7 @@ const CAR_HZ = 1.8
 /** Returns a list of problems (empty = OK): lots, spawn and car spots vs land, blockers and reachability. */
 export function validateWorld(world: CityWorld): string[] {
   const out: string[] = []
-  const ids: Place[] = ['home', 'clothing', 'dealership', 'bar', 'centre', 'leaderboard', 'burger', 'mart']
+  const ids: Place[] = ['home', 'clothing', 'dealership', 'bar', 'centre', 'leaderboard', 'burger', 'mart', 'arena']
   for (const id of ids) if (!world.lots.some((l) => l.id === id)) out.push(`missing lot: ${id}`)
   const hit = (x0: number, x1: number, z0: number, z1: number) => world.blockers.find((b) => x1 > b.x0 && x0 < b.x1 && z1 > b.z0 && z0 < b.z1)
   const point = (name: string, x: number, z: number) => {
