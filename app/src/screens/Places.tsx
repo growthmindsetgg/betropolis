@@ -163,6 +163,11 @@ export function Bar({ player, client, dispatch, onLeave }: { player: Player; cli
           }}
         >
           <h3>Challenge someone</h3>
+          <p className="meta">
+            {sim
+              ? 'Practice duel with play money. Connect a wallet (top bar) for a real on-chain escrow on Solana devnet.'
+              : 'Both stakes go into an on-chain escrow on Solana devnet (free test SOL, no real value). A neutral referee wallet settles it.'}
+          </p>
           <label className="field">
             <span>{sim ? 'Opponent' : 'Opponent wallet (blank = anyone can accept)'}</span>
             {sim ? (

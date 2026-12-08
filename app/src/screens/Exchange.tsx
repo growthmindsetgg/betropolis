@@ -3,6 +3,8 @@ import { Connection, LAMPORTS_PER_SOL, PublicKey, SystemProgram, Transaction } f
 import { useEffect, useState } from 'react'
 import { BPOL_PER_SOL, bpolFor, fmtBpol, MIN_SOL, PACKS, PENDING_KEY, TREASURY } from '../game/bpol'
 import type { InjectedWallet } from '../chain/wallet'
+import { friendlyMessage, NO_SOL } from '../chain/errors'
+import { balanceChanged } from '../chain/rpc'
 import { Dispatch, Player } from '../game/state'
 
 const RPC = (import.meta.env.VITE_RPC_URL as string | undefined) || 'https://api.devnet.solana.com'
@@ -77,6 +79,7 @@ export default function Exchange({ player, dispatch, wallet, onConnect, onClose 
   const buy = async () => {
     if (!wallet || !valid) return
     if (!TREASURY) return setMsg({ text: 'The city treasury address is not set yet (VITE_BPOL_TREASURY).', bad: true })
+    if (bal != null && bal < amount + 0.00001) return setMsg({ text: bal < 0.001 ? NO_SOL : `Not enough devnet SOL: you have ${bal.toFixed(3)}. Tap "Get devnet SOL" in the top bar.`, bad: true })
     setBusy(true)
     setMsg(null)
     let sent: string | null = null
@@ -103,10 +106,10 @@ export default function Exchange({ player, dispatch, wallet, onConnect, onClose 
         setMsg({ text: 'Your payment was sent but is not confirmed yet. We will check it again the next time you open the game and add your BPOL if it went through.', link: `https://solscan.io/tx/${sent}?cluster=devnet` })
         return
       }
-      const m = (e as Error).message || String(e)
-      setMsg({ text: /reject/i.test(m) ? 'You cancelled in your wallet.' : /insufficient|0x1\b/i.test(m) ? 'Not enough devnet SOL.' : m.slice(0, 180), bad: true })
+      setMsg({ text: friendlyMessage(e), bad: true })
     } finally {
       setBusy(false)
+      balanceChanged()
     }
   }
 
@@ -120,7 +123,7 @@ export default function Exchange({ player, dispatch, wallet, onConnect, onClose 
           <span>You have {fmtBpol(player.cash)}</span>
           <button className="btn small" onClick={onClose}>Close</button>
         </header>
-        <p className="meta">BPOL is the city's currency: buy clothes, cars and homes with it, and earn more by winning prediction markets. Pay with SOL on Solana devnet (test SOL only).</p>
+        <p className="meta">BPOL is the city's currency: buy clothes, cars and homes with it, and earn more by winning prediction markets. Pay with SOL on Solana devnet: free test SOL with no real value (tap "Get devnet SOL" in the top bar).</p>
 
         <div className="packs">
           {PACKS.map((p) => (

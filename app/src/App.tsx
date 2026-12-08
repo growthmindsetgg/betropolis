@@ -2,7 +2,8 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react
 import { onChainReady } from './chain/config'
 import { resetSim, SimClient } from './chain/sim'
 import type { ChainClient } from './chain/types'
-import { connectWallet, InjectedWallet } from './chain/wallet'
+import { useWallet } from './chain/useWallet'
+import { WalletButton } from './screens/WalletButton'
 import { Avatar } from './game/Avatar'
 import { ACHIEVEMENTS, CENTRE_RANK, HUNGRY, isFed, itemValue, Player, rivalsNow, TRAITS, usePlayer } from './game/state'
 import { CARRY_KEY, carryFrom } from './screens/Creator'
@@ -41,8 +42,8 @@ export default function App() {
   const [screen, setScreen] = useState<Screen>('room')
   const [pc, setPc] = useState(false)
   const [exchange, setExchange] = useState(false)
-  const [wallet, setWallet] = useState<{ name: string; provider: InjectedWallet } | null>(null)
-  const [walletErr, setWalletErr] = useState<string | null>(null)
+  const walletState = useWallet()
+  const wallet = walletState.wallet
   const [bag, setBag] = useState<BagTab | null>(null)
   const [banner, setBanner] = useState<{ name: string; reward: number; k: number } | null>(null)
 
@@ -127,14 +128,7 @@ export default function App() {
 
   if (!player || !client) return <Creator dispatch={dispatch} />
 
-  const connect = async () => {
-    setWalletErr(null)
-    try {
-      setWallet(await connectWallet())
-    } catch (e) {
-      setWalletErr((e as Error).message)
-    }
-  }
+  const connect = walletState.open
   const leave = () => setScreen('city')
 
   return (
@@ -157,11 +151,7 @@ export default function App() {
         </button>
         <button className="btn small" onClick={() => setBag('wear')} title="Your bag (I)">🎒 Bag</button>
         <span className="grow" />
-        {wallet ? (
-          <span className="mode devnet">{wallet.name} · {wallet.provider.publicKey.toBase58().slice(0, 4)}… · devnet</span>
-        ) : (
-          <button className="btn small" onClick={connect}>Connect wallet</button>
-        )}
+        <WalletButton w={walletState} />
         <button
           className="btn small ghost"
           onClick={() => {
@@ -185,7 +175,6 @@ Your ${bal} BPOL (including any you bought with SOL) carries over to the new cha
           New character
         </button>
       </header>
-      {walletErr && <p className="toast bad" role="alert">{walletErr}</p>}
 
       <main className="stage">
         {screen === 'room' && <Room player={player} dispatch={dispatch} openPC={() => setPc(true)} goOutside={() => setScreen('city')} openInventory={(t) => setBag(t ?? 'wear')} paused={pc || !!bag || exchange || !!player.fainted} />}
