@@ -441,3 +441,7 @@ legend { font-weight: 800; font-size: 0.9rem; margin-bottom: 0.15rem; }
 .shift-actions { display: flex; gap: 0.6rem; width: min(560px, 100%); }
 .shift-actions .btn.big { flex: 1; }
 @media (max-width: 760px) { .wagie { grid-template-columns: 1fr; } .stations { grid-template-columns: repeat(2, 1fr); } }
+
+/* practice mode in the City markets tab */
+.linkish { background: none; border: 0; padding: 0; color: #8fd3ff; text-decoration: underline; font-weight: 800; cursor: pointer; }
+.practice-badge { margin-left: 0.5rem; background: #ffd166; color: var(--ink); border-radius: 6px; padding: 0 6px; font-size: 0.75rem; font-weight: 800; text-transform: uppercase; }

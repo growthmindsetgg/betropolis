@@ -50,7 +50,7 @@ export function Markets({
             World odds <em>Polymarket</em>
           </button>
           <button role="tab" aria-selected={tab === 'city'} className={tab === 'city' ? 'on' : ''} onClick={() => setTab('city')}>
-            City markets <em>{client.mode === 'devnet' ? 'devnet' : 'simulation'}</em>
+            City markets <em>{client.mode === 'devnet' ? 'devnet' : 'practice'}</em>
           </button>
         </nav>
 
@@ -67,7 +67,7 @@ export function Markets({
             }}
           />
         )}
-        {tab === 'city' && <CityTab client={client} player={player} dispatch={dispatch} seed={seed} />}
+        {tab === 'city' && <CityTab client={client} player={player} dispatch={dispatch} seed={seed} onConnect={onConnect} />}
       </div>
     </div>
   )
@@ -110,9 +110,9 @@ function WorldTab({ onSeed }: { onSeed: (m: WorldMarket) => void }) {
   )
 }
 
-// ---------------- City: our own program (devnet when deployed, otherwise simulation) ----------------
+// ---------------- City: our own program on devnet with a wallet, practice mode (play money) without ----------------
 
-function CityTab({ client, player, dispatch, seed }: { client: ChainClient; player: Player; dispatch: Dispatch; seed: WorldMarket | null }) {
+function CityTab({ client, player, dispatch, seed, onConnect }: { client: ChainClient; player: Player; dispatch: Dispatch; seed: WorldMarket | null; onConnect: () => void }) {
   const [markets, setMarkets] = useState<Market[]>([])
   const [bal, setBal] = useState(0)
   const [msg, setMsg] = useState<Msg>(null)
@@ -163,8 +163,10 @@ function CityTab({ client, player, dispatch, seed }: { client: ChainClient; play
       const staked = m.myYes + m.myNo
       const won = (m.outcome ? m.myYes : m.myNo) > 0
       const pay = await client.claim(m)
-      dispatch({ type: 'betResult', won })
-      const profit = pay - staked
+      // a market you resolved yourself pays out but never counts as a win or a loss
+      // (otherwise create, bet, resolve, claim farms streaks, win rate and achievements)
+      if (!m.isAuthority) dispatch({ type: 'betResult', won })
+      const profit = pay - staked > 1e-9 ? pay - staked : 0 // float dust from the pool math is not a profit
       // no bounty on markets you resolved yourself
       const bounty = profit > 0 && !m.isAuthority ? takeBounty() : 0
       if (bounty) {
@@ -179,8 +181,10 @@ function CityTab({ client, player, dispatch, seed }: { client: ChainClient; play
   return (
     <section>
       <p className="meta">
-        Player-made markets, pooled (winners split the pot). {client.mode === 'devnet' ? 'On Solana devnet.' : 'Simulation mode until the Betropolis program is deployed.'} Balance{' '}
-        <strong>{bal.toFixed(3)} SOL</strong>
+        Player-made markets, pooled (winners split the pot).{' '}
+        {client.mode === 'devnet' ? 'On Solana devnet.' : <>Practice mode with play money. <button className="linkish" onClick={onConnect}>Connect a wallet</button> (Phantom or Solflare on devnet) to bet for real on Solana devnet.</>}{' '}
+        Balance <strong>{bal.toFixed(3)} SOL</strong>
+        {client.mode !== 'devnet' && <span className="practice-badge">Practice</span>}
       </p>
       <Toast msg={msg} />
 
