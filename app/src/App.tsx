@@ -10,6 +10,7 @@ import { PENDING_KEY } from './game/bpol'
 import { typing } from './game/input'
 import { BagTab, Inventory } from './screens/Inventory'
 import { CornerMart, WagieBurger } from './screens/Food'
+import { Arena } from './screens/Arena'
 import { City, Place } from './screens/City'
 import { Creator } from './screens/Creator'
 import { Markets } from './screens/Markets'
@@ -178,6 +179,7 @@ Your ${bal} BPOL (including any you bought with SOL) carries over to the new cha
             {screen === 'centre' && <Centre player={player} unlocked={unlocked} rank={rank} onLeave={leave} />}
             {screen === 'burger' && <WagieBurger player={player} dispatch={dispatch} onLeave={leave} />}
             {screen === 'mart' && <CornerMart player={player} dispatch={dispatch} onLeave={leave} />}
+            {screen === 'arena' && <Arena player={player} dispatch={dispatch} onLeave={leave} />}
           </div>
         )}
       </main>

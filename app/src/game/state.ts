@@ -36,7 +36,8 @@ export interface Player {
   achievements?: Record<string, number> // id -> unlocked at (ms)
   ledger?: Record<string, BetRec[]> // market key -> bets with the crowd price you paid (BetOS)
   feats?: Record<string, number> // one-off feats seen at settlement: contrarian, diamond, exit_liq
-  fainted?: { at: number; fee: number } // set when hunger hit 0; the clinic screen shows it once
+  fainted?: { at: number; fee: number }
+  arena?: { day: number; net: number; bets: number } // today's Arena play, for the daily loss limit // set when hunger hit 0; the clinic screen shows it once
 }
 
 /** One bet with the crowd price of your side when you bought (0..1), and the lowest it has been seen since. */
@@ -163,8 +164,8 @@ export const ACHIEVEMENTS: Achievement[] = [
   { id: 'drip', name: 'Drip Check', how: 'Own 3 bought outfits', reward: 300, check: (p) => p.outfits.filter((id) => !OUTFITS.find((o) => o.id === id)?.starter).length >= 3 },
   { id: 'wheels', name: 'Wheels', how: 'Buy your first car', reward: 200, check: (p) => p.car != null },
   { id: 'whale', name: 'Whale', how: 'Reach 100,000 BPOL net worth', reward: 5000, check: (p) => p.cash + itemValue(p) >= 100_000 },
-  { id: 'all_in', name: 'All In', how: 'Bet your whole balance on one thing, and win', reward: 1000, soon: 'with the casino' },
-  { id: 'rugged', name: 'Rugged', how: 'Lose an All In', reward: 50, soon: 'with the casino' },
+  { id: 'all_in', name: 'All In', how: 'Bet your whole balance on one thing, and win', reward: 1000, check: (p) => !!p.feats?.all_in },
+  { id: 'rugged', name: 'Rugged', how: 'Lose an All In', reward: 50, check: (p) => !!p.feats?.rugged },
   { id: 'contrarian', name: 'Contrarian', how: 'Win a bet the crowd priced under 25%', reward: 750, check: (p) => !!p.feats?.contrarian },
   { id: 'diamond', name: 'Diamond Hands', how: 'Hold a losing position to resolution and win', reward: 500, check: (p) => !!p.feats?.diamond },
   { id: 'exit_liq', name: 'Exit Liquidity', how: 'Buy in above 90% and lose', reward: 50, check: (p) => !!p.feats?.exit_liq },
@@ -178,6 +179,15 @@ export function priceFor(p: Player, base: number) {
 export function rewardFor(p: Player, base: number) {
   return Math.round(p.trait === 'hustler' ? base * 1.1 : base)
 }
+// ---------- the Arena (Neon Strip): BPOL-only games with player-safety limits ----------
+export const ARENA_DAILY_LOSS = 2500 // you can lose at most this much BPOL in the Arena per UTC day
+export const ARENA_CHECK_EVERY = 10 // reality check after this many bets
+export function arenaLimit(p: Player, now = Date.now()) {
+  const today = p.arena?.day === utcDay(now) ? p.arena : { net: 0, bets: 0 }
+  const lost = Math.max(0, -today.net)
+  return { left: Math.max(0, Math.min(Math.floor(p.cash), ARENA_DAILY_LOSS - lost)), net: today.net, bets: today.bets }
+}
+
 /** Biggest stake a BetOS card takes. Brain fog halves it. */
 export function maxStake(p: Player, base: number) {
   return isFoggy(p) ? base / 2 : base
@@ -220,6 +230,7 @@ type Action =
   | { type: 'reset' }
   | { type: 'sell'; kind: ItemKind; id: string }
   | { type: 'woke' }
+  | { type: 'wager'; stake: number; payout: number; now: number }
   | { type: 'bet'; key: string; side: 'yes' | 'no'; price: number; now: number }
   | { type: 'seen'; key: string; yes: number }
   | { type: 'settled'; key: string; won: boolean; winner: 'yes' | 'no'; now: number }
@@ -351,6 +362,17 @@ function reducer(s: Player | null, a: Action): Player | null {
       const ledger = { ...s.ledger }
       delete ledger[a.key]
       return { ...s, feats, ledger }
+    }
+    case 'wager': {
+      // an Arena bet, settled at once: BPOL only, never SOL; the limits live in arenaLimit()
+      if (!s || a.stake <= 0 || a.stake > s.cash || arenaLimit(s, a.now).left < a.stake) return s
+      const day = utcDay(a.now)
+      const prev = s.arena?.day === day ? s.arena : { day, net: 0, bets: 0 }
+      const allIn = a.stake >= Math.floor(s.cash)
+      const feats = { ...s.feats }
+      if (allIn && a.payout > 0) feats.all_in ??= a.now
+      if (allIn && a.payout <= 0) feats.rugged ??= a.now
+      return { ...s, cash: s.cash - a.stake + a.payout, feats, arena: { day, net: prev.net + a.payout - a.stake, bets: prev.bets + 1 } }
     }
     case 'woke':
       return s && { ...s, fainted: undefined }

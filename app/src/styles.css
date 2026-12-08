@@ -508,3 +508,43 @@ legend { font-weight: 800; font-size: 0.9rem; margin-bottom: 0.15rem; }
 .betos .toast { font-family: 'VT323', monospace; font-size: 1.15rem; border-radius: 0; }
 .betos .pm-wallet, .betos .pm-tools { font-family: 'VT323', monospace; font-size: 1.15rem; }
 .betos .create-market { display: grid; gap: .6rem; }
+
+/* ================= The Arena: horse race and Rooster Rumble (BPOL only) ================= */
+.arena { display: grid; gap: .7rem; }
+.arena .up { color: #2f8f5b; } .arena .down { color: #e2483d; }
+.arena-tabs { display: flex; gap: .4rem; }
+.arena-tabs button { font: inherit; font-weight: 800; padding: .5rem .9rem; border: 3px solid var(--ink); background: var(--paper); border-radius: 8px; cursor: pointer; }
+.arena-tabs button.on { background: #9945ff; color: #fff; }
+.arena-chips { display: flex; flex-wrap: wrap; gap: .35rem; }
+.track { background: repeating-linear-gradient(90deg, #3c8d3c 0 40px, #46a046 40px 80px); border: 3px solid var(--ink); border-radius: 8px; padding: .3rem 0; }
+.lane { position: relative; height: 2.1rem; border-bottom: 2px dashed rgba(255,255,255,.35); }
+.lane:last-child { border-bottom: 0; }
+.lane.mine { background: rgba(255,209,102,.3); }
+.lane-no { position: absolute; left: .3rem; top: .35rem; font-weight: 800; color: #fff; text-shadow: 1px 1px 0 #000; font-size: .8rem; }
+.horse { position: absolute; top: 0; margin-left: 1.3rem; font-size: 1.6rem; line-height: 2.1rem; transform: scaleX(-1); }
+.horse .gallop { display: inline-block; animation: gallop .22s steps(2) infinite; }
+@keyframes gallop { 50% { transform: translateY(-3px) rotate(-6deg); } }
+.finish { position: absolute; right: 1.2rem; top: 0; bottom: 0; width: 6px; background: repeating-linear-gradient(0deg, #fff 0 6px, #000 6px 12px); }
+.runners { display: flex; flex-wrap: wrap; gap: .4rem; }
+.runner { font: inherit; display: flex; align-items: center; gap: .4rem; padding: .4rem .7rem; border: 2px solid var(--ink); border-radius: 8px; background: var(--paper); cursor: pointer; }
+.runner i { width: .8rem; height: .8rem; border-radius: 50%; border: 2px solid var(--ink); }
+.runner b { color: #9945ff; }
+.runner.on { background: #ffd166; }
+.btn.big { font-size: 1.05rem; padding: .7rem 1.2rem; justify-self: start; }
+.ring { position: relative; display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; padding: 1rem 1rem 2.6rem; background: radial-gradient(circle at 50% 70%, #f3d9a4, #c9965a); border: 3px solid var(--ink); border-radius: 50% / 18%; min-height: 200px; }
+.corner { display: grid; justify-items: center; gap: .3rem; position: relative; }
+.corner.mine strong { background: #ffd166; padding: 0 .4rem; border-radius: 4px; }
+.feathers { width: 80%; height: .8rem; background: #fff; border: 2px solid var(--ink); border-radius: 4px; overflow: hidden; }
+.feathers b { display: block; height: 100%; background: linear-gradient(90deg, #ff9f43, #ffd166); transition: width .3s; }
+.rooster { font-size: 4rem; display: inline-block; transition: transform .1s; }
+.corner.c0 .rooster { animation: bob 0.8s ease-in-out infinite; }
+.corner.c1 .rooster { animation: bob 0.8s ease-in-out .4s infinite; }
+@keyframes bob { 50% { translate: 0 -6px; } }
+.corner.hit .rooster { animation: shake .3s; }
+@keyframes shake { 25% { translate: -8px 0; } 75% { translate: 8px 0; } }
+.poof { position: absolute; top: 2rem; font-size: 2rem; animation: poof .5s ease-out forwards; }
+@keyframes poof { to { opacity: 0; translate: 0 -20px; scale: 1.6; } }
+.ref-call { position: absolute; left: 0; right: 0; bottom: .5rem; margin: 0; text-align: center; font-weight: 800; }
+.arena-result { margin: 0; padding: .6rem .8rem; border: 3px solid var(--ink); border-radius: 8px; font-weight: 800; }
+.arena-result.win { background: #b8f5c9; } .arena-result.lose { background: #ffd0d8; }
+@media (prefers-reduced-motion: reduce) { .horse .gallop, .rooster, .poof { animation: none !important; } }
