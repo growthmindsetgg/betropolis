@@ -44,7 +44,7 @@ export function friendlyMessage(e: unknown): string {
   if (/no record of a prior credit|insufficient (funds|lamports)|custom program error: 0x1\b|AccountNotFound|InvalidAccountForFee/i.test(m)) return NO_SOL
   if (/block ?height exceeded|blockhash not found|has expired|TransactionExpired/i.test(m)) return 'The transaction expired before it landed (devnet was slow). Please try again.'
   if (/was not confirmed in|timed? ?out/i.test(m)) return 'Devnet is slow: the transaction may still land. Check again in a minute before retrying.'
-  if (/429|too many requests|rate.?limit/i.test(m)) return 'Solana devnet is rate-limiting us. Wait a few seconds and try again.'
+  if (/\b429\b|too many requests|rate.?limit/i.test(m)) return 'Solana devnet is rate-limiting us. Wait a few seconds and try again.'
   if (/failed to fetch|networkerror|network request failed|load failed|ECONNREFUSED|ENOTFOUND/i.test(m)) return "Can't reach Solana devnet right now. Check your connection and try again."
   if (/non-base58|invalid public key|Invalid public key input/i.test(m)) return 'That is not a valid Solana wallet address.'
   if (/already in use/i.test(m)) return 'That account already exists on chain. Please try again.'

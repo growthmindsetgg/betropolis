@@ -45,7 +45,7 @@ export function detectWallets(): WalletInfo[] {
   if (usable(solflare)) out.push({ id: 'solflare', name: 'Solflare', provider: solflare })
   const backpack = usable(w.backpack?.solana) ? w.backpack.solana : usable(w.backpack) ? w.backpack : null
   if (backpack) out.push({ id: 'backpack', name: 'Backpack', provider: backpack })
-  if (usable(w.solana) && !out.some((x) => x.provider === w.solana)) out.push({ id: 'injected', name: 'Solana wallet', provider: w.solana })
+  if (!out.length && usable(w.solana)) out.push({ id: 'injected', name: 'Solana wallet', provider: w.solana })
   return out
 }
 

@@ -1,6 +1,7 @@
 // Top-bar wallet area: devnet badge, connect / picker / install help, address, live SOL balance,
 // free devnet airdrop, disconnect. Uses raw JSON-RPC so web3.js stays out of the first download.
 import { useCallback, useEffect, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { airdrop, explorerAddr, FAUCET_URL, isDevnet, solBalance } from '../chain/rpc'
 import type { WalletState } from '../chain/useWallet'
 import { detectWallets, isMobile, KNOWN_WALLETS } from '../chain/wallet'
@@ -96,7 +97,8 @@ export function WalletButton({ w }: { w: WalletState }) {
         <button className="btn small" onClick={w.open} disabled={w.connecting}>{w.connecting ? 'Check your wallet…' : 'Connect wallet'}</button>
       )}
       {!rpcOk && <span className="net-badge bad" title="VITE_RPC_URL does not point at devnet">RPC is not devnet</span>}
-      {error && (
+      {error &&
+        createPortal(
         <p className={`wallet-toast${error.bad ? ' bad' : ''}`} role={error.bad ? 'alert' : 'status'}>
           {error.text}
           {'faucet' in error && error.faucet && (
@@ -106,9 +108,11 @@ export function WalletButton({ w }: { w: WalletState }) {
             </>
           )}
           <button aria-label="Dismiss" onClick={dismiss}>✕</button>
-        </p>
-      )}
-      {w.picker && <Picker w={w} />}
+        </p>,
+          document.body,
+        )}
+      {/* portalled to <body> so they sit above the PC / Exchange overlays */}
+      {w.picker && createPortal(<Picker w={w} />, document.body)}
     </div>
   )
 }
