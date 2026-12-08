@@ -36,6 +36,20 @@ The `anchor`/`solana` CLIs aren't needed; Solana Playground builds and deploys i
 
 Bar challenges need **three wallets**: the challenger, the opponent and the arbiter. The program won't let the arbiter be either player. Use a third Phantom account as `VITE_ARBITER` so it can press Settle in the app. The Playground wallet only works as arbiter if you import it into Phantom. Markets are resolved by whichever wallet created them.
 
+## Live Solana markets (pm-AMM) and world odds (Polymarket)
+
+The PC has three tabs:
+
+| Tab | What it is | Real or simulated |
+|---|---|---|
+| **Solana markets** | Live prediction markets on the [Predict pm-AMM](https://predict-pm-amm.dev) (program `GV1FMGHRYBjQLaghE5fnGuYCuCcpdt3GD5xEX3TwN16y`). Buy Yes/No shares with test mUSDC, claim winnings after resolution. | **Real**, Solana devnet. Test money only. |
+| **World odds** | What the world is betting on, from Polymarket's public Gamma API. "Open a city market on this" turns a real question into a city market. | Real data, read-only. No trading. |
+| **City markets** | Player-made pooled markets on our own program (`programs/betropolis`). | Simulation until the program is deployed to devnet. |
+
+To bet on the Solana tab: install Phantom or Solflare, switch it to devnet, click **Connect wallet**, press **Get 1,000 test mUSDC** (pm-AMM faucet, once per hour), and get a little devnet SOL for fees from https://faucet.solana.com. Winning a market also pays city cash, which feeds the leaderboard.
+
+Why pm-AMM and not World: World (world.xyz) is mainnet only and needs an API key (2 to 5 day wait), so it is our planned mainnet venue. pm-AMM runs the same program on devnet and mainnet.
+
 ## Layout
 
 | Path | What |
@@ -43,6 +57,8 @@ Bar challenges need **three wallets**: the challenger, the opponent and the arbi
 | `app/` | Vite + React + TypeScript game (2D SVG city, no game engine) |
 | `app/src/chain/sim.ts` | Local simulation of the program |
 | `app/src/chain/anchor.ts` | Devnet client for the program |
+| `app/src/chain/pmamm.ts`, `pmammMath.ts` | pm-AMM devnet client: list live markets, quote, buy Yes/No, claim, faucet |
+| `app/src/chain/polymarket.ts` | Read-only Polymarket odds |
 | `programs/betropolis/src/lib.rs` | Anchor program: parimutuel markets (create, bet, resolve, claim) and head-to-head escrow (create, accept, settle, cancel) |
 
 ## Hosting

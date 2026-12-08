@@ -9,7 +9,10 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@anchor-lang/core": "^1.2.2",
     "@coral-xyz/anchor": "^0.30.1",
+    "@pm-amm/sdk": "^0.2.0",
+    "@solana/spl-token": "^0.4.15",
     "@solana/web3.js": "^1.95.3",
     "@types/three": "^0.170.0",
     "buffer": "^6.0.3",
