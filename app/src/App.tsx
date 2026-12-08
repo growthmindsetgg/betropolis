@@ -76,14 +76,10 @@ export default function App() {
         <div className="hud-stat"><span>Rank</span><strong>#{rank}</strong></div>
         <div className="hud-stat"><span>Streak</span><strong>{player.stats.streak}</strong></div>
         <span className="grow" />
-        {onChainReady ? (
-          wallet ? (
-            <span className="mode devnet">{wallet.name} · {client.address()?.slice(0, 4)}…</span>
-          ) : (
-            <button className="btn small" onClick={connect}>Connect wallet</button>
-          )
+        {wallet ? (
+          <span className="mode devnet">{wallet.name} · {wallet.provider.publicKey.toBase58().slice(0, 4)}… · devnet</span>
         ) : (
-          <span className="mode simulation" title="Deploy the program and set VITE_PROGRAM_ID to go on-chain">Simulation mode</span>
+          <button className="btn small" onClick={connect}>Connect wallet</button>
         )}
         <button
           className="btn small ghost"
@@ -110,7 +106,7 @@ export default function App() {
         {screen === 'centre' && <Centre player={player} unlocked={unlocked} rank={rank} onLeave={leave} />}
       </main>
 
-      {pc && <Markets client={client} player={player} dispatch={dispatch} onClose={() => setPc(false)} />}
+      {pc && <Markets client={client} player={player} dispatch={dispatch} wallet={wallet?.provider ?? null} onConnect={connect} onClose={() => setPc(false)} />}
     </div>
   )
 }
