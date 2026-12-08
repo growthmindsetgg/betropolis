@@ -5,7 +5,7 @@
 // Conventions: y is up, cars and characters face +z, so heading rotY = atan2(dx, dz).
 // Walkable heights: sand 0, roads 0.04, sidewalks / plazas / lawns 0.10, lots & piers 0.10–0.13.
 import * as THREE from 'three'
-import { RIVALS } from '../game/state'
+import { FACES, HAIR_COLORS, HAIRS, type Look, OUTFITS, RIVALS, SKINS } from '../game/state'
 import type { AABB, CityWorld, Lot, ParkedCar, Place } from './cityTypes'
 import {
   applyNight, collapsePlain, facadeOf, FacadeKind, glowMat, glowsAtNight, hipRoof, lamps, palms, pbox, plainMat, rocks, roundTrees, signBoard, slab, Spot, wind,
@@ -14,7 +14,9 @@ import { waterNormals } from './hdify'
 import { coast, groundHeight, hillHeight, isGround, isHill, ISLETS, seaMesh, terrainMesh } from './island'
 import { bakeStatic, box, pixelTex, rng } from './kit'
 import { animateWalk, car, CharacterRig } from './models'
-import { bakedCar, bench, boat, collapseBaked, fbox, flag, fuelPump, lifeguardTower, lounger, pedestrian, planter, trafficLight, umbrella } from './props'
+import { attachHuman, driveHuman, type HumanGLB } from './glbCharacter'
+import { laneLoop, makePath, Traffic, type Path, type Ped } from './traffic'
+import { bakedCar, bench, carHalf, seatedDriver, boat, collapseBaked, fbox, flag, fuelPump, lifeguardTower, lounger, pedestrian, planter, trafficLight, umbrella } from './props'
 
 // ---------- layout constants ----------
 const AV = [-92, -46, 0, 46, 92] // avenue centre lines (x); ±92 is the coastal ring road
@@ -51,52 +53,7 @@ type Face = 'S' | 'N' | 'E' | 'W'
 const FACE_ROT: Record<Face, number> = { S: 0, N: Math.PI, E: Math.PI / 2, W: -Math.PI / 2 }
 const FACE_DIR: Record<Face, [number, number]> = { S: [0, 1], N: [0, -1], E: [1, 0], W: [-1, 0] }
 
-// ---------- paths for traffic / pedestrians / boats ----------
-interface Path { x: number[]; z: number[]; cum: number[]; len: number }
-
-function makePath(pts: [number, number][]): Path {
-  const x = pts.map((p) => p[0])
-  const z = pts.map((p) => p[1])
-  const cum = [0]
-  for (let i = 0; i < pts.length; i++) {
-    const j = (i + 1) % pts.length
-    cum.push(cum[i] + Math.hypot(x[j] - x[i], z[j] - z[i]))
-  }
-  return { x, z, cum, len: cum[pts.length] }
-}
-
-/** Closed loop through axis-aligned corners, shifted `off` to the right of travel, corners rounded. */
-function laneLoop(c: [number, number][], off: number, rad: number) {
-  const n = c.length
-  const unit = (a: [number, number], b: [number, number]): [number, number] => {
-    const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1
-    return [(b[0] - a[0]) / l, (b[1] - a[1]) / l]
-  }
-  // right of heading (dx, dz) is (-dz, dx)
-  const o = c.map((p, i): [number, number] => {
-    const d1 = unit(c[(i - 1 + n) % n], p)
-    const d2 = unit(p, c[(i + 1) % n])
-    return [p[0] + off * (-d1[1] - d2[1]), p[1] + off * (d1[0] + d2[0])]
-  })
-  const out: [number, number][] = []
-  for (let i = 0; i < n; i++) {
-    const P = o[i]
-    const A = o[(i - 1 + n) % n]
-    const B = o[(i + 1) % n]
-    const a = unit(A, P)
-    const b = unit(P, B)
-    const r = Math.min(rad, Math.hypot(P[0] - A[0], P[1] - A[1]) / 2, Math.hypot(B[0] - P[0], B[1] - P[1]) / 2)
-    const S: [number, number] = [P[0] - a[0] * r, P[1] - a[1] * r]
-    const E: [number, number] = [P[0] + b[0] * r, P[1] + b[1] * r]
-    for (let k = 0; k <= 6; k++) {
-      const t = k / 6
-      const u = 1 - t
-      out.push([u * u * S[0] + 2 * u * t * P[0] + t * t * E[0], u * u * S[1] + 2 * u * t * P[1] + t * t * E[1]])
-    }
-  }
-  return makePath(out.filter((p, i) => i === 0 || Math.hypot(p[0] - out[i - 1][0], p[1] - out[i - 1][1]) > 1e-4))
-}
-
+// ---------- boats (traffic and pedestrian paths live in traffic.ts) ----------
 interface Agent { obj: THREE.Object3D; path: Path; s: number; v: number; seg: number }
 
 function stepAgent(a: Agent, dt: number) {
@@ -173,6 +130,77 @@ function ranksBoard() {
 }
 
 // ======================================================================================
+// ---------- pedestrians wearing the animated CC0 body ----------
+const GLB_PEDS = 8 // at most this many animated bodies (the nearest pedestrians); the rest stay procedural
+const GLB_RANGE = 45 // metres; further away nobody needs the detail
+/** Ground speed (m/s) at which the CC0 walk clip's feet don't slide at timeScale 1. Tune by eye. */
+const PED_WALK = 1.7
+
+// ---------- shout bubbles (a pedestrian diving clear, a horn) ----------
+const bubbleTex = new Map<string, THREE.CanvasTexture>()
+function bubbleTexture(text: string) {
+  let t = bubbleTex.get(text)
+  if (t) return t
+  const c = document.createElement('canvas')
+  c.width = 256
+  c.height = 112
+  const x = c.getContext('2d')!
+  x.fillStyle = '#ffffff'
+  x.strokeStyle = '#1d1b3a'
+  x.lineWidth = 6
+  x.beginPath()
+  x.roundRect(6, 6, 244, 74, 26)
+  x.moveTo(110, 80)
+  x.lineTo(128, 106)
+  x.lineTo(146, 80)
+  x.fill()
+  x.stroke()
+  x.fillRect(108, 70, 40, 12) // hide the stroke where the tail joins
+  x.fillStyle = '#1d1b3a'
+  x.font = 'bold 40px Bungee, "Arial Black", sans-serif'
+  x.textAlign = 'center'
+  x.textBaseline = 'middle'
+  x.fillText(text, 128, 44, 228)
+  t = new THREE.CanvasTexture(c)
+  t.colorSpace = THREE.SRGBColorSpace
+  bubbleTex.set(text, t)
+  return t
+}
+function shoutBubbles(parent: THREE.Group) {
+  const live: { s: THREE.Sprite; life: number }[] = []
+  return {
+    shout(x: number, y: number, z: number, text: string) {
+      if (typeof document === 'undefined') return
+      let b = live.find((q) => q.life <= 0)
+      if (!b) {
+        if (live.length >= 8) b = live.reduce((a, q) => (q.life < a.life ? q : a))
+        else {
+          const s = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, depthWrite: false, toneMapped: false, color: 0xe6e6e6 }))
+          s.scale.set(2.2, 0.96, 1)
+          s.renderOrder = 5
+          s.userData.dynamic = true
+          parent.add(s)
+          live.push((b = { s, life: 0 }))
+        }
+      }
+      b.s.material.map = bubbleTexture(text)
+      b.s.material.needsUpdate = true
+      b.s.position.set(x, y, z)
+      b.s.visible = true
+      b.life = 1.5
+    },
+    update(dt: number) {
+      for (const b of live) {
+        if (b.life <= 0) continue
+        b.life -= dt
+        b.s.position.y += dt * 0.7
+        b.s.material.opacity = Math.min(1, b.life / 0.35)
+        if (b.life <= 0) b.s.visible = false
+      }
+    },
+  }
+}
+
 export function buildCityWorld(centreUnlocked: boolean): CityWorld {
   const g = new THREE.Group()
   g.name = 'cityWorld'
@@ -963,7 +991,9 @@ export function buildCityWorld(centreUnlocked: boolean): CityWorld {
   const { sea, uniforms: seaU } = seaMesh(waterNormals())
   g.add(sea)
 
-  const agents: Agent[] = []
+  const agents: Agent[] = [] // boats cruising round the island
+  const bubbles = shoutBubbles(g)
+  const traffic = new Traffic(blockers, bubbles.shout)
   const ring: [number, number][] = [[-92, -58], [92, -58], [92, 58], [-92, 58]]
   const inner: [number, number][] = [[-46, -20], [46, -20], [46, 20], [-46, 20]]
   const loops = [
@@ -972,36 +1002,93 @@ export function buildCityWorld(centreUnlocked: boolean): CityWorld {
     { path: laneLoop(inner, 1.75, 5), n: 2, v: 7.5 },
     { path: laneLoop([...inner].reverse(), 1.75, 5), n: 2, v: 7.5 },
   ]
+  // a handful of everyday looks for drivers and pedestrians (the rivals plus a few locals)
+  const looks: Look[] = [...RIVALS.map((x) => x.look)]
+  const lr = rng(77)
+  const pick = <T,>(arr: readonly T[]) => arr[Math.floor(lr() * arr.length)]
+  while (looks.length < 8) looks.push({ skin: pick(SKINS), hair: pick(HAIRS), hairColor: pick(HAIR_COLORS), face: pick(FACES), outfit: pick(OUTFITS).id, hat: 'none' })
   const ids = ['scoot', 'coupe', 'suv', 'super']
   let ci = 0
-  for (const L of loops)
+  loops.forEach((L, li) => {
     for (let k = 0; k < L.n; k++) {
-      const c = bakedCar(ids[ci++ % ids.length])
+      const id = ids[ci % ids.length]
+      const c = bakedCar(id)
       c.userData.dynamic = true
       c.position.y = Y_ROAD
-      const a: Agent = { obj: c, path: L.path, s: ((k + r() * 0.3) / L.n) * L.path.len, v: L.v, seg: 0 } // one speed per loop: cars on a lane never catch up
-      stepAgent(a, 0)
-      c.rotation.y = Math.atan2(a.path.x[(a.seg + 1) % a.path.x.length] - a.path.x[a.seg], a.path.z[(a.seg + 1) % a.path.x.length] - a.path.z[a.seg])
-      agents.push(a)
+      const li2 = (ci * 3 + 1) % looks.length
+      c.add(seatedDriver(looks[li2], `l${li2}`, id)) // every car has someone behind the wheel
+      ci++
+      const { hw, hl } = carHalf(id)
+      traffic.addCar(c, L.path, li, ((k + r() * 0.3) / L.n) * L.path.len, L.v, hw, hl)
       g.add(c)
     }
-
-  const peds: { a: Agent; rig: CharacterRig }[] = []
-  const pedBlocks: [number, number, number][] = [[1, 1, 1], [1, 2, -1], [0, 1, 1], [2, 2, -1]] // column, row, direction
-  pedBlocks.forEach(([i, j, dir], n) => {
-    const [x0, x1] = BX[i]
-    const [z0, z1] = BZ[j]
-    const e = 0.4
-    let rect: [number, number][] = [[x0 - e, z0 - e], [x1 + e, z0 - e], [x1 + e, z1 + e], [x0 - e, z1 + e]]
-    if (dir < 0) rect = rect.reverse()
-    const rig = pedestrian(RIVALS[n % RIVALS.length].look)
-    rig.position.y = Y_G
-    const a: Agent = { obj: rig, path: laneLoop(rect, 0, 0.8), s: r() * 100, v: 1.4 + r() * 0.5, seg: 0 }
-    a.s %= a.path.len
-    stepAgent(a, 0)
-    g.add(rig)
-    peds.push({ a, rig })
   })
+
+  // pedestrians: two per block going opposite ways round it, plus two loops that cross a street
+  interface PedRec { p: Ped; rig: CharacterRig; procedural: THREE.Object3D[]; look: number; body: GlbBody | null }
+  const peds: PedRec[] = []
+  const blockRect = (i0: number, i1: number, j0: number, j1: number, e: number, dir: number) => {
+    const [x0, x1] = [BX[i0][0], BX[i1][1]]
+    const [z0, z1] = [BZ[j0][0], BZ[j1][1]]
+    const rect: [number, number][] = [[x0 - e, z0 - e], [x1 + e, z0 - e], [x1 + e, z1 + e], [x0 - e, z1 + e]]
+    return laneLoop(dir < 0 ? rect.reverse() : rect, 0, 0.8)
+  }
+  const pedLoops: Path[] = []
+  for (const [i, j] of [[1, 1], [1, 2], [0, 1], [2, 2]]) pedLoops.push(blockRect(i, i, j, j, 0.6, 1), blockRect(i, i, j, j, 0.6, -1))
+  pedLoops.push(blockRect(0, 1, 1, 1, 0.6, 1), blockRect(1, 1, 1, 2, 0.6, -1)) // these cross the inner ring road
+  pedLoops.forEach((path, n) => {
+    for (let k = 0; k < (n >= 8 ? 2 : 1); k++) {
+      const li = (n * 2 + k) % looks.length
+      const rig = pedestrian(looks[li])
+      rig.position.y = Y_G
+      const procedural = rig.children.slice()
+      const p = traffic.addPed(rig, path, (r() + k * 0.5) * path.len, 1.45 + r() * 0.45)
+      g.add(rig)
+      peds.push({ p, rig, procedural, look: li, body: null })
+    }
+  })
+
+  // the nearest few pedestrians wear the animated CC0 bodies (each clones its materials, so they're pooled)
+  interface GlbBody { holder: THREE.Group; h: HumanGLB | null; look: number; ped: PedRec | null }
+  const pool: GlbBody[] = []
+  for (let k = 0; k < GLB_PEDS; k++) {
+    const holder = new THREE.Group()
+    holder.userData.keep = true // attachHuman bails out if the rig has no parent, unless kept
+    const body: GlbBody = { holder, h: null, look: k % looks.length, ped: null }
+    pool.push(body)
+    attachHuman(holder, looks[body.look]).then((h) => {
+      if (!h) return
+      h.obj.traverse((o) => (o.castShadow = false)) // main pass only (frustum culling is off on these skinned meshes)
+      body.h = h
+    })
+  }
+  const unassign = (b: GlbBody) => {
+    if (!b.ped) return
+    b.ped.rig.remove(b.holder)
+    b.ped.procedural.forEach((c) => (c.visible = true))
+    b.ped.body = null
+    b.ped = null
+  }
+  let assignIn = 0
+  const assignBodies = (px: number, pz: number) => {
+    const ranked = peds
+      .map((q) => ({ q, d: Math.hypot(q.p.x - px, q.p.z - pz) }))
+      .filter((e) => e.d < GLB_RANGE)
+      .sort((a, b) => a.d - b.d)
+      .slice(0, GLB_PEDS)
+      .map((e) => e.q)
+    for (const b of pool) if (b.ped && !ranked.includes(b.ped)) unassign(b)
+    for (const q of ranked) {
+      if (q.body) continue
+      const free = pool.filter((b) => b.h && !b.ped)
+      const b = free.find((f) => f.look === q.look) ?? free[0]
+      if (!b) break
+      b.ped = q
+      q.body = b
+      q.procedural.forEach((c) => (c.visible = false))
+      q.rig.add(b.holder)
+    }
+  }
 
   const boats: { obj: THREE.Object3D; phase: number; y: number }[] = []
   const boatSpots: [number, number, number, number, boolean, number][] = [
@@ -1085,6 +1172,8 @@ export function buildCityWorld(centreUnlocked: boolean): CityWorld {
     ],
     size: { minX: -124, maxX: 124, minZ: -152, maxZ: 97 },
     setNight,
+    sim: traffic.sim,
+    debug: () => ({ ...traffic.snapshot(), glbBodies: pool.filter((b) => b.ped).length, glbLoaded: pool.filter((b) => b.h).length }),
     get night() {
       return nightLevel
     },
@@ -1092,10 +1181,17 @@ export function buildCityWorld(centreUnlocked: boolean): CityWorld {
       seaU.uTime.value = t
       wind.uTime.value = t
       for (const a of agents) stepAgent(a, dt)
-      for (const p of peds) {
-        stepAgent(p.a, dt)
-        animateWalk(p.rig, true, dt)
+      traffic.update(dt)
+      if ((assignIn -= dt) <= 0) {
+        assignIn = 0.5
+        const pl = traffic.sim.player
+        assignBodies(pl.x, pl.z)
       }
+      for (const q of peds) {
+        if (q.body) driveHuman(q.body.holder, q.p.v, Math.min(dt, 0.05), PED_WALK, 99) // walk clip matched to the ground speed, never the run
+        else animateWalk(q.rig, q.p.v > 0.3, dt * (q.p.v / 1.6))
+      }
+      bubbles.update(dt)
       for (const b of boats) {
         b.obj.position.y = b.y + Math.sin(t * 1.3 + b.phase) * 0.06
         b.obj.rotation.z = Math.sin(t * 0.9 + b.phase) * 0.035
