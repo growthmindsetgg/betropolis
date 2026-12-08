@@ -1,15 +1,49 @@
 import { useState } from 'react'
 import { AvatarStage } from '../game/Avatar'
-import { Dispatch, FACES, HAIR_COLORS, HAIRS, Look, OUTFITS, SKINS, STARTING_CASH, TRAITS, TraitId } from '../game/state'
+import { Dispatch, FACES, HAIR_COLORS, HAIRS, Look, NEW_SHIFT, OUTFITS, SKINS, STARTING_CASH, TRAITS, TraitId } from '../game/state'
 
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1)
+const pick = <T,>(a: readonly T[]) => a[Math.floor(Math.random() * a.length)]
+
+const FIRST = ['Ser', 'Degen', 'Wagie', 'Anon', 'Based', 'Lil', 'Big', 'Moon', 'Sir', 'Chad', 'Cozy', 'Rekt']
+const LAST = ['Pump', 'Kai', 'Bags', 'Ape', 'Alpha', 'Juno', 'Wen', 'Gm', 'Floki', 'Reef', 'Pepe', 'Candle']
+const randomName = () => `${pick(FIRST)} ${pick(LAST)}`
+
+const VIBES: Record<TraitId, { icon: string; style: string }> = {
+  gambler: { icon: '🎲', style: 'Thrill seeker' },
+  hustler: { icon: '💼', style: 'Grinder' },
+  analyst: { icon: '📊', style: 'Thinker' },
+  baller: { icon: '💎', style: 'Show-off' },
+}
+
+function Cycler<T extends string>({ label, value, options, onChange, show = cap }: { label: string; value: T; options: readonly T[]; onChange: (v: T) => void; show?: (v: T) => string }) {
+  const i = options.indexOf(value)
+  const step = (d: number) => onChange(options[(i + d + options.length) % options.length])
+  return (
+    <div className="cycler">
+      <span className="cycler-label">{label}</span>
+      <div className="cycler-row">
+        <button aria-label={`Previous ${label}`} onClick={() => step(-1)}>‹</button>
+        <strong>{show(value)}</strong>
+        <button aria-label={`Next ${label}`} onClick={() => step(1)}>›</button>
+      </div>
+    </div>
+  )
+}
 
 export function Creator({ dispatch }: { dispatch: Dispatch }) {
-  const [name, setName] = useState('')
+  const starters = OUTFITS.filter((o) => o.starter)
+  const outfitIds = starters.map((o) => o.id)
+  const [name, setName] = useState(randomName)
   const [trait, setTrait] = useState<TraitId>('gambler')
   const [look, setLook] = useState<Look>({ skin: SKINS[1], hair: 'short', hairColor: HAIR_COLORS[0], face: 'smile', outfit: 'tee', hat: 'none' })
   const set = (patch: Partial<Look>) => setLook((l) => ({ ...l, ...patch }))
-  const starters = OUTFITS.filter((o) => o.starter)
+
+  const surprise = () => {
+    setLook({ skin: pick(SKINS), hair: pick(HAIRS), hairColor: pick(HAIR_COLORS), face: pick(FACES), outfit: pick(outfitIds), hat: 'none' })
+    setTrait(pick(Object.keys(TRAITS) as TraitId[]))
+    setName(randomName())
+  }
 
   const moveIn = () =>
     dispatch({
@@ -19,88 +53,90 @@ export function Creator({ dispatch }: { dispatch: Dispatch }) {
         look,
         trait,
         cash: STARTING_CASH,
-        outfits: starters.map((o) => o.id),
+        outfits: outfitIds,
         hats: [],
         car: null,
         stats: { resolved: 0, won: 0, streak: 0, bestStreak: 0 },
         lastAllowance: null,
+        calls: 0,
+        food: { noodles: 2 },
+        hunger: 80,
+        hungerAt: Date.now(),
+        meals: 0,
+        cooked: 0,
+        shift: { ...NEW_SHIFT },
+        achievements: {},
       },
     })
 
   return (
-    <div className="creator">
-      <section className="creator-stage">
-        <h1 className="logo">Betropolis</h1>
-        <div className="mirror">
-          <AvatarStage look={look} height={340} />
-        </div>
-        <p className="stage-name">{name.trim() || 'Newcomer'} · {TRAITS[trait].name}</p>
-      </section>
+    <div className="maker">
+      <div className="maker-sky" aria-hidden>
+        <i className="sun" />
+        <i className="cloud c1" />
+        <i className="cloud c2" />
+        <i className="cloud c3" />
+        <i className="isle" />
+      </div>
 
-      <section className="creator-panel panel">
-        <h2>Who's moving to the island?</h2>
-        <label className="field">
-          <span>Name</span>
-          <input value={name} maxLength={18} onChange={(e) => setName(e.target.value)} placeholder="Newcomer" />
-        </label>
+      <header className="maker-title">
+        <h1>Betropolis</h1>
+        <p>A degen island city on Solana. Live your life, call the future.</p>
+      </header>
 
-        <fieldset>
-          <legend>Skin</legend>
+      <section className="maker-card maker-look" aria-label="Your look">
+        <h2>Look</h2>
+        <div className="maker-field">
+          <span className="cycler-label">Skin</span>
           <div className="swatches">
             {SKINS.map((c) => (
               <button key={c} className="swatch" aria-label={`Skin tone ${c}`} aria-pressed={look.skin === c} style={{ background: c }} onClick={() => set({ skin: c })} />
             ))}
           </div>
-        </fieldset>
-
-        <fieldset>
-          <legend>Hair</legend>
-          <div className="chips">
-            {HAIRS.map((h) => (
-              <button key={h} className="chip" aria-pressed={look.hair === h} onClick={() => set({ hair: h })}>{cap(h)}</button>
-            ))}
-          </div>
+        </div>
+        <Cycler label="Hair" value={look.hair} options={HAIRS} onChange={(hair) => set({ hair })} />
+        <div className="maker-field">
+          <span className="cycler-label">Hair colour</span>
           <div className="swatches">
             {HAIR_COLORS.map((c) => (
               <button key={c} className="swatch" aria-label={`Hair colour ${c}`} aria-pressed={look.hairColor === c} style={{ background: c }} onClick={() => set({ hairColor: c })} />
             ))}
           </div>
-        </fieldset>
-
-        <fieldset>
-          <legend>Face</legend>
-          <div className="chips">
-            {FACES.map((f) => (
-              <button key={f} className="chip" aria-pressed={look.face === f} onClick={() => set({ face: f })}>{cap(f)}</button>
-            ))}
-          </div>
-        </fieldset>
-
-        <fieldset>
-          <legend>Starting outfit</legend>
-          <div className="chips">
-            {starters.map((o) => (
-              <button key={o.id} className="chip" aria-pressed={look.outfit === o.id} onClick={() => set({ outfit: o.id })}>
-                <i className="dot" style={{ background: o.top }} />{o.name}
-              </button>
-            ))}
-          </div>
-        </fieldset>
-
-        <fieldset>
-          <legend>Trait</legend>
-          <div className="traits">
-            {(Object.keys(TRAITS) as TraitId[]).map((t) => (
-              <button key={t} className="trait" aria-pressed={trait === t} onClick={() => setTrait(t)}>
-                <strong>{TRAITS[t].name}</strong>
-                <span>{TRAITS[t].perk}</span>
-              </button>
-            ))}
-          </div>
-        </fieldset>
-
-        <button className="btn primary big" onClick={moveIn}>Move in with {STARTING_CASH.toLocaleString()} BPOL</button>
+        </div>
+        <Cycler label="Face" value={look.face} options={FACES} onChange={(face) => set({ face })} />
+        <Cycler label="Starter fit" value={look.outfit} options={outfitIds} onChange={(outfit) => set({ outfit })} show={(id) => starters.find((o) => o.id === id)?.name ?? id} />
       </section>
+
+      <section className="maker-centre">
+        <div className="maker-stage">
+          <AvatarStage look={look} height={380} />
+        </div>
+        <div className="nameplate">
+          <input value={name} maxLength={18} onChange={(e) => setName(e.target.value)} aria-label="Your name" placeholder="Your name" />
+          <button className="dice" onClick={() => setName(randomName())} aria-label="Random name" title="Random name">🎲</button>
+        </div>
+        <button className="btn small surprise" onClick={surprise}>✨ Surprise me</button>
+      </section>
+
+      <section className="maker-card maker-vibe" aria-label="Your vibe">
+        <h2>Vibe</h2>
+        <div className="vibes">
+          {(Object.keys(TRAITS) as TraitId[]).map((t) => (
+            <button key={t} className="vibe" aria-pressed={trait === t} onClick={() => setTrait(t)}>
+              <span className="vibe-icon">{VIBES[t].icon}</span>
+              <span className="vibe-text">
+                <strong>{TRAITS[t].name} <em>{VIBES[t].style}</em></strong>
+                <span>{TRAITS[t].perk}</span>
+              </span>
+            </button>
+          ))}
+        </div>
+      </section>
+
+      <footer className="maker-go">
+        <button className="btn primary big" onClick={moveIn}>Move in as {name.trim() || 'Newcomer'}</button>
+        <span>You start with {STARTING_CASH.toLocaleString()} BPOL, a flat by the harbour and a job at Wagie Burger.</span>
+      </footer>
     </div>
   )
 }

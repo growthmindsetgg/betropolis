@@ -4,7 +4,26 @@
 export const BPOL_PER_SOL = 10_000 // 0.001 SOL = 10 BPOL
 export const MIN_SOL = 0.001
 export const PACKS = [0.001, 0.01, 0.1, 0.5, 1] // SOL
-export const BPOL_PER_USDC_PROFIT = 100 // market winnings in test mUSDC pay this much BPOL per 1 mUSDC profit
+
+// Winning a market paid in SOL or test mUSDC earns a flat BPOL bounty, capped per UTC day.
+// (Paying BPOL in proportion to profit let players mint BPOL from free devnet tokens and wash trades.)
+export const WIN_BOUNTY = 50
+export const BOUNTIES_PER_DAY = 5
+const BOUNTY_KEY = 'btp_bounty_v1'
+
+/** Returns the BPOL to credit for one winning claim (0 once today's cap is used). */
+export function takeBounty(): number {
+  const day = Math.floor(Date.now() / 86_400_000)
+  let b = { day, count: 0 }
+  try {
+    const raw = JSON.parse(localStorage.getItem(BOUNTY_KEY) || 'null')
+    if (raw && raw.day === day) b = raw
+  } catch {}
+  if (b.count >= BOUNTIES_PER_DAY) return 0
+  b.count++
+  localStorage.setItem(BOUNTY_KEY, JSON.stringify(b))
+  return WIN_BOUNTY
+}
 
 // Team devnet treasury (public address). Override with VITE_BPOL_TREASURY.
 export const TREASURY = (import.meta.env.VITE_BPOL_TREASURY as string | undefined) || '4aAbnreFu4aWVodMrYVrjLGcWUZJQzSmxSD3s16fffPT'

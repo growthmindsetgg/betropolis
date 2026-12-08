@@ -3,10 +3,9 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { buyPm, claimPm, faucet, listPmMarkets, PmMarket, solBalance, txUrl, usdcBalance } from '../chain/pmamm'
 import type { InjectedWallet } from '../chain/wallet'
 import { Dispatch, Player, rewardFor } from '../game/state'
-import { BPOL_PER_USDC_PROFIT } from '../game/bpol'
+import { takeBounty } from '../game/bpol'
 import { money, Msg, Odds, timeLeft, Toast } from './marketBits'
 
-const CASH_PER_USDC_PROFIT = BPOL_PER_USDC_PROFIT
 
 export default function SolanaTab({ player, dispatch, wallet, onConnect }: { player: Player; dispatch: Dispatch; wallet: InjectedWallet | null; onConnect: () => void }) {
   const [markets, setMarkets] = useState<PmMarket[] | null>(null)
@@ -149,6 +148,7 @@ export default function SolanaTab({ player, dispatch, wallet, onConnect }: { pla
                       onClick={() =>
                         run(async () => {
                           const r = await buyPm(wallet, m.pubkey, side === 'yes', amt)
+                          dispatch({ type: 'call' })
                           return { text: `Bought ${money(r.tokens)} ${side === 'yes' ? 'Yes' : 'No'} shares for ${money(amt)} mUSDC.`, link: txUrl(r.sig) }
                         })
                       }
@@ -167,10 +167,11 @@ export default function SolanaTab({ player, dispatch, wallet, onConnect }: { pla
                       run(async () => {
                         const r = await claimPm(wallet, m)
                         dispatch({ type: 'betResult', won: r.won })
-                        if (r.profit > 0) {
-                          const cash = rewardFor(player, Math.round(r.profit * CASH_PER_USDC_PROFIT))
+                        const bounty = r.profit > 0 ? takeBounty() : 0
+                        if (bounty) {
+                          const cash = rewardFor(player, bounty)
                           dispatch({ type: 'cash', delta: cash })
-                          return { text: `Claimed ${money(r.payout)} mUSDC and earned ${cash.toLocaleString()} BPOL.`, link: txUrl(r.sig) }
+                          return { text: `Claimed ${money(r.payout)} mUSDC. Winner's bounty: +${cash} BPOL.`, link: txUrl(r.sig) }
                         }
                         return { text: r.payout > 0 ? `Claimed ${money(r.payout)} mUSDC.` : 'Position closed. Better luck next market.', link: txUrl(r.sig) }
                       })

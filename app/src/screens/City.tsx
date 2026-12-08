@@ -7,6 +7,8 @@ import { bakedCar, type CarSeat } from '../iso/props'
 import { IsoView } from '../iso/engine'
 import { applySky, hdify, hdWater } from '../iso/hdify'
 import { animateWalk, character, CharacterRig, setSeated } from '../iso/models'
+import { navGrid } from '../iso/nav'
+import { axes, CLICK_SLOP, MOVE_CODES, typing } from '../game/input'
 
 export type { Place } from '../iso/cityTypes'
 
@@ -21,11 +23,16 @@ const WALK = 6
 const SPRINT = 11
 const GRAVITY = 24
 
-export function City({ player, centreUnlocked, enter }: { player: Player; centreUnlocked: boolean; enter: (p: Place) => void }) {
+export function City({ player, centreUnlocked, enter, active = true }: { player: Player; centreUnlocked: boolean; enter: (p: Place) => void; active?: boolean }) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const mapRef = useRef<HTMLCanvasElement>(null)
   const frameRef = useRef<HTMLDivElement>(null)
-  const tagRefs = useRef<Partial<Record<Place, HTMLButtonElement | null>>>({})
+  const doorLabelRef = useRef<HTMLDivElement>(null)
+  const [doorLabel, setDoorLabel] = useState<{ text: string; near: boolean; locked: boolean } | null>(null)
+  const [wipe, setWipe] = useState<{ x: number; y: number; color: string } | null>(null)
+  // while a shop panel is open the city keeps its last frame (blurred) and ignores input
+  const activeRef = useRef(active)
+  activeRef.current = active
   const [hint, setHint] = useState<{ text: string; key?: string } | null>(null)
   const [speed, setSpeed] = useState<number | null>(null)
   const enterRef = useRef(enter)
@@ -78,6 +85,36 @@ export function City({ player, centreUnlocked, enter }: { player: Player; centre
     const walls = world.blockers.filter((b) => (b.x1 - b.x0) * (b.z1 - b.z0) > 6)
     const camHit = (x: number, z: number) => walls.some((b) => x > b.x0 - 0.4 && x < b.x1 + 0.4 && z > b.z0 - 0.4 && z < b.z1 + 0.4)
 
+    // ---------- doors: a glowing frame, a welcome mat, and an invisible box to click ----------
+    const SHOP_COLOUR: Record<Place, number> = { home: 0xff6b57, clothing: 0xe85d9a, dealership: 0x3e7bfa, bar: 0xff9f43, centre: 0xffd166, leaderboard: 0x2fbf71, burger: 0xffc21a, mart: 0x2f8f5b }
+    interface Door { lot: Lot; group: THREE.Group; glow: THREE.MeshBasicMaterial; mat: THREE.MeshBasicMaterial; hit: THREE.Mesh; level: number; locked: boolean }
+    const doors: Door[] = world.lots.map((lot) => {
+      const e = lot.entrance
+      const locked = lot.id === 'centre' && !centreUnlocked
+      const g = new THREE.Group()
+      g.position.set(e.x, 0.1, e.z)
+      g.rotation.y = e.rotY
+      const glow = new THREE.MeshBasicMaterial({ color: new THREE.Color(locked ? 0xff4d4d : 0xffd166), transparent: true, opacity: 0, toneMapped: false, depthWrite: false })
+      const t = 0.16
+      const post = new THREE.BoxGeometry(t, e.h, t)
+      const l = new THREE.Mesh(post, glow)
+      l.position.set(-e.w / 2 - t / 2, e.h / 2, 0.12)
+      const r = l.clone()
+      r.position.x = e.w / 2 + t / 2
+      const top = new THREE.Mesh(new THREE.BoxGeometry(e.w + t * 2, t, t), glow)
+      top.position.set(0, e.h + t / 2, 0.12)
+      const mat = new THREE.MeshBasicMaterial({ color: new THREE.Color(SHOP_COLOUR[lot.id]).multiplyScalar(1.6), transparent: true, opacity: 0, toneMapped: false, depthWrite: false })
+      const rug = new THREE.Mesh(new THREE.PlaneGeometry(Math.min(e.w + 0.6, 6), 1.3).rotateX(-Math.PI / 2), mat)
+      rug.position.set(0, 0.03, 0.9)
+      const hit = new THREE.Mesh(new THREE.BoxGeometry(Math.max(e.w + 1, 2.4), e.h + 1, 2.4), new THREE.MeshBasicMaterial({ visible: false }))
+      hit.position.set(0, (e.h + 1) / 2, 0.6)
+      hit.userData.lot = lot
+      g.add(l, r, top, rug, hit)
+      v.scene.add(g)
+      return { lot, group: g, glow, mat, hit, level: 0, locked }
+    })
+    const hits = doors.map((d) => d.hit)
+
     // ---------- vehicles the player can drive ----------
     const vehicles: Vehicle[] = []
     const addVehicle = (carId: string, x: number, z: number, rotY: number) => {
@@ -103,6 +140,12 @@ export function City({ player, centreUnlocked, enter }: { player: Player; centre
     let velY = 0
     let facing = start.rotY
     let driving: Vehicle | null = null
+    // click-to-walk toward a door
+    const nav = navGrid({ minX: world.size.minX - 6, maxX: world.size.maxX + 6, minZ: world.size.minZ - 6, maxZ: world.size.maxZ + 6 }, (x, z) => !blocked(x, z, 0.45), 0.6)
+    let path: { x: number; z: number }[] = []
+    let pendingDoor: Door | null = null
+    let entering = false
+    let hoverDoor: Door | null = null
 
     // ---------- camera rig (GTA-style chase cam, mouse to orbit, wheel to zoom) ----------
     let camYaw = facing + Math.PI
@@ -126,48 +169,107 @@ export function City({ player, centreUnlocked, enter }: { player: Player; centre
 
     const keys = new Set<string>()
     const down = (e: KeyboardEvent) => {
-      if ((e.target as HTMLElement)?.tagName === 'INPUT') return
-      const k = e.key.toLowerCase()
-      if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' ', 'w', 'a', 's', 'd', 'shift'].includes(k)) e.preventDefault()
+      if (typing(e) || !activeRef.current || entering) return
+      if (MOVE_CODES.includes(e.code) || e.code === 'Space' || e.code.startsWith('Shift')) e.preventDefault()
       if (e.repeat) return
-      keys.add(k)
-      if (k === 'f') toggleCar()
-      if (k === 'e' && !driving) {
-        const lot = nearLot()
-        if (lot) {
-          returnTo = { x: lot.door.x, z: lot.door.z, rotY: facing + Math.PI }
-          enterRef.current(lot.id)
-        }
+      keys.add(e.code)
+      if (MOVE_CODES.includes(e.code)) (path = []), (pendingDoor = null)
+      if (e.code === 'KeyF') toggleCar()
+      if (e.code === 'KeyE' && !driving) {
+        const d = nearDoor()
+        if (d) enterDoor(d)
       }
-      if (k === ' ' && !driving && pos.y <= 0.001) velY = 8
+      if (e.code === 'Space' && !driving && pos.y <= 0.001) velY = 8
     }
-    const up = (e: KeyboardEvent) => keys.delete(e.key.toLowerCase())
+    const up = (e: KeyboardEvent) => keys.delete(e.code)
+    const blur = () => keys.clear()
     const frame = frameRef.current!
+    const ray = new THREE.Raycaster()
+    const ndc = new THREE.Vector2()
+    const doorAt = (e: PointerEvent): Door | null => {
+      const r = v.canvas.getBoundingClientRect()
+      ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1)
+      ray.setFromCamera(ndc, cam)
+      const hit = ray.intersectObjects(hits, false)[0]
+      return hit ? doors.find((d) => d.hit === hit.object) ?? null : null
+    }
+    let downAt: { x: number; y: number } | null = null
     const pdown = (e: PointerEvent) => {
-      if ((e.target as HTMLElement).closest('button')) return
+      if ((e.target as HTMLElement).closest('button') || !activeRef.current) return
       dragging = true
+      downAt = { x: e.clientX, y: e.clientY }
       frame.setPointerCapture(e.pointerId)
     }
     const pmove = (e: PointerEvent) => {
-      if (!dragging) return
+      if (!activeRef.current) return
+      if (!dragging) {
+        hoverDoor = driving ? null : doorAt(e)
+        frame.style.cursor = hoverDoor ? 'pointer' : ''
+        return
+      }
       camYaw -= e.movementX * 0.006
       camPitch = THREE.MathUtils.clamp(camPitch + e.movementY * 0.004, 0.08, 1.1)
       lastDrag = performance.now()
     }
-    const pup = () => (dragging = false)
+    const pup = (e: PointerEvent) => {
+      dragging = false
+      const click = downAt && Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y) <= CLICK_SLOP
+      downAt = null
+      if (!click || driving || entering || !activeRef.current) return
+      lastDrag = 0
+      const d = doorAt(e)
+      if (!d) return
+      if (Math.hypot(d.lot.door.x - pos.x, d.lot.door.z - pos.z) < 3) return enterDoor(d)
+      const p = nav.find(pos.x, pos.z, d.lot.door.x, d.lot.door.z)
+      if (p) (path = p), (pendingDoor = d)
+    }
+
+    // walk through the door: the frame flares, the screen wipes closed in the shop's colour, then the place opens
+    function enterDoor(d: Door) {
+      if (entering) return
+      path = []
+      pendingDoor = null
+      const lot = d.lot
+      const out = lot.entrance.rotY
+      returnTo = { x: lot.door.x, z: lot.door.z, rotY: out }
+      entering = true
+      d.level = 2
+      facing = out + Math.PI
+      const r = v.canvas.getBoundingClientRect()
+      const p = new THREE.Vector3(lot.entrance.x, 1.4, lot.entrance.z).project(cam)
+      const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches
+      setWipe({ x: ((p.x + 1) / 2) * r.width, y: ((1 - p.y) / 2) * r.height, color: '#' + new THREE.Color(SHOP_COLOUR[lot.id]).getHexString() })
+      window.setTimeout(() => {
+        entering = false
+        keys.clear()
+        // you come back out on the mat, facing the street
+        pos.set(lot.door.x, 0, lot.door.z)
+        facing = out
+        camYaw = out + Math.PI
+        enterRef.current(lot.id)
+        window.setTimeout(() => setWipe(null), 60)
+      }, reduce ? 150 : 520)
+    }
     const wheel = (e: WheelEvent) => {
       e.preventDefault()
       camDist = THREE.MathUtils.clamp(camDist + Math.sign(e.deltaY) * 1.2, 5, 22)
     }
     window.addEventListener('keydown', down)
     window.addEventListener('keyup', up)
+    window.addEventListener('blur', blur)
     frame.addEventListener('pointerdown', pdown)
     frame.addEventListener('pointermove', pmove)
     frame.addEventListener('pointerup', pup)
     frame.addEventListener('wheel', wheel, { passive: false })
 
-    function nearLot(): Lot | null {
-      return world.lots.find((l) => Math.hypot(l.door.x - pos.x, l.door.z - pos.z) < 3) ?? null
+    function nearDoor(): Door | null {
+      let best: Door | null = null
+      let bd = 3
+      for (const d of doors) {
+        const dist = Math.hypot(d.lot.door.x - pos.x, d.lot.door.z - pos.z)
+        if (dist < bd) (bd = dist), (best = d)
+      }
+      return best
     }
     function nearCar(): Vehicle | null {
       let best: Vehicle | null = null
@@ -259,7 +361,7 @@ export function City({ player, centreUnlocked, enter }: { player: Player; centre
       bctx.fillStyle = '#5b5a78'
       bctx.fillRect(mx, mz, w * mapScale, d * mapScale)
     }
-    const lotColour: Record<Place, string> = { home: '#ff6b57', clothing: '#b5338a', dealership: '#2d6cdf', bar: '#ff9f43', centre: '#ffd166', leaderboard: '#2f8f5b' }
+    const lotColour: Record<Place, string> = { home: '#ff6b57', clothing: '#b5338a', dealership: '#2d6cdf', bar: '#ff9f43', centre: '#ffd166', leaderboard: '#2f8f5b', burger: '#ffc21a', mart: '#7cc47a' }
     const mctx = mapRef.current!.getContext('2d')!
     const drawMap = () => {
       const c = mapRef.current!
@@ -300,12 +402,13 @@ export function City({ player, centreUnlocked, enter }: { player: Player; centre
 
     // ---------- main loop ----------
     let lastHint = ''
+    let lastLabel = ''
     let lastSpeed = -1
     const stop = v.addUpdater((dt, t) => {
       world.update(dt, t)
       waterTick(t)
-      const ix = (keys.has('d') || keys.has('arrowright') ? 1 : 0) - (keys.has('a') || keys.has('arrowleft') ? 1 : 0)
-      const iy = (keys.has('w') || keys.has('arrowup') ? 1 : 0) - (keys.has('s') || keys.has('arrowdown') ? 1 : 0)
+      const { x: ix, y: iy } = activeRef.current && !entering ? axes(keys) : { x: 0, y: 0 }
+      const sprint = keys.has('ShiftLeft') || keys.has('ShiftRight')
 
       if (driving) {
         const c = driving
@@ -314,7 +417,7 @@ export function City({ player, centreUnlocked, enter }: { player: Player; centre
         if (throttle > 0) c.speed += (c.speed < 0 ? 40 : 16) * dt
         else if (throttle < 0) c.speed -= (c.speed > 0 ? 34 : 10) * dt
         else c.speed -= Math.sign(c.speed) * Math.min(Math.abs(c.speed), 6 * dt)
-        if (keys.has(' ')) c.speed -= Math.sign(c.speed) * Math.min(Math.abs(c.speed), 40 * dt)
+        if (keys.has('Space')) c.speed -= Math.sign(c.speed) * Math.min(Math.abs(c.speed), 40 * dt)
         c.speed = THREE.MathUtils.clamp(c.speed, -10, c.maxSpeed)
         const grip = Math.min(1, Math.abs(c.speed) / 5)
         m.rotation.y -= ix * 1.9 * grip * dt * Math.sign(c.speed || 1)
@@ -339,8 +442,24 @@ export function City({ player, centreUnlocked, enter }: { player: Player; centre
         const fwd = new THREE.Vector3(-Math.sin(camYaw), 0, -Math.cos(camYaw))
         const right = new THREE.Vector3(Math.cos(camYaw), 0, -Math.sin(camYaw))
         const want = fwd.multiplyScalar(iy).add(right.multiplyScalar(ix))
-        const moving = want.lengthSq() > 0
-        if (moving) want.normalize().multiplyScalar(keys.has('shift') ? SPRINT : WALK)
+        let moving = want.lengthSq() > 0
+        if (moving) want.normalize().multiplyScalar(sprint ? SPRINT : WALK)
+        else if (path.length && !entering) {
+          // jog along the click path to the door
+          const wp = path[0]
+          const dx = wp.x - pos.x
+          const dz = wp.z - pos.z
+          const d = Math.hypot(dx, dz)
+          if (d < 0.5) path.shift()
+          else want.set(dx / d, 0, dz / d).multiplyScalar(WALK * 1.4)
+          moving = true
+          if (!path.length && pendingDoor) {
+            const pd = pendingDoor
+            pendingDoor = null
+            if (Math.hypot(pd.lot.door.x - pos.x, pd.lot.door.z - pos.z) < 3.2) enterDoor(pd)
+          }
+          if (!dragging && performance.now() - lastDrag > 1500) camYaw = lerpAngle(camYaw, Math.atan2(want.x, want.z) + Math.PI, 1 - Math.exp(-dt * 1.2))
+        }
         vel.lerp(want, 1 - Math.exp(-dt * 12))
         // slide along walls: resolve x and z separately
         const nx = pos.x + vel.x * dt
@@ -394,31 +513,49 @@ export function City({ player, centreUnlocked, enter }: { player: Player; centre
       // prompts
       let h = ''
       let key: string | undefined
+      const near = driving ? null : nearDoor()
       if (driving) (h = 'to get out'), (key = 'F')
-      else {
-        const lot = nearLot()
+      else if (!near) {
         const c = nearCar()
-        if (lot) (h = `to enter ${lot.label}`), (key = 'E')
-        else if (c) (h = 'to get in the car'), (key = 'F')
+        if (c) (h = 'to get in the car'), (key = 'F')
       }
       if (h + key !== lastHint) {
         lastHint = h + key
         setHint(h ? { text: h, key } : null)
       }
 
-      // floating building tags
-      const r = v.canvas.getBoundingClientRect()
-      const tmp = new THREE.Vector3()
-      for (const l of world.lots) {
-        const el = tagRefs.current[l.id]
-        if (!el) continue
-        tmp.set(l.labelPos.x, l.labelPos.y, l.labelPos.z)
-        const d = tmp.distanceTo(cam.position)
-        tmp.project(cam)
-        const visible = tmp.z < 1 && d < 90 && Math.abs(tmp.x) < 1.1 && Math.abs(tmp.y) < 1.1
-        el.style.opacity = visible ? String(Math.min(1, (90 - d) / 25)) : '0'
-        el.style.pointerEvents = visible ? 'auto' : 'none'
-        el.style.transform = `translate(${((tmp.x + 1) / 2) * r.width}px, ${((1 - tmp.y) / 2) * r.height}px) translate(-50%, -50%)`
+      // doors: faint pulse when you're on the way, bright gold outline when you can enter, flare on entry
+      for (const d of doors) {
+        const dist = Math.hypot(d.lot.door.x - pos.x, d.lot.door.z - pos.z)
+        const goal = d.level === 2 ? 2 : near === d ? 1 : hoverDoor === d || pendingDoor === d ? 0.75 : dist < 22 ? 0.25 + 0.15 * Math.sin(t * 3) : 0
+        if (d.level !== 2 || !entering) d.level += (goal - d.level) * Math.min(1, dt * 8)
+        const lv = Math.min(1, d.level)
+        d.glow.opacity = lv * (0.85 + (near === d ? 0.15 * Math.sin(t * 6) : 0))
+        d.mat.opacity = lv * 0.7
+        d.glow.color.setHex(d.locked ? 0xff4d4d : 0xffd166).multiplyScalar(1 + lv * 1.5 + (d.level > 1 ? 2 : 0))
+      }
+      const shown = near ?? hoverDoor ?? pendingDoor
+      const labelKey = shown ? `${shown.lot.id}:${near === shown ? 1 : 0}` : ''
+      if (labelKey !== lastLabel) {
+        lastLabel = labelKey
+        setDoorLabel(
+          shown
+            ? {
+                text: shown.locked ? `${shown.lot.label}: locked, reach the top 3` : near === shown ? `Enter ${shown.lot.label}` : `${shown.lot.label}: click to walk there`,
+                near: near === shown,
+                locked: shown.locked,
+              }
+            : null,
+        )
+      }
+      const el = doorLabelRef.current
+      if (el && shown) {
+        const r = v.canvas.getBoundingClientRect()
+        const e = shown.lot.entrance
+        const p = new THREE.Vector3(e.x, 0.1 + e.h + 0.9, e.z).project(cam)
+        const vis = p.z < 1
+        el.style.opacity = vis ? '1' : '0'
+        el.style.transform = `translate(${THREE.MathUtils.clamp(((p.x + 1) / 2) * r.width, 90, r.width - 90)}px, ${THREE.MathUtils.clamp(((1 - p.y) / 2) * r.height, 30, r.height - 60)}px) translate(-50%, -100%)`
       }
       drawMap()
     })
@@ -439,36 +576,38 @@ export function City({ player, centreUnlocked, enter }: { player: Player; centre
       stop()
       window.removeEventListener('keydown', down)
       window.removeEventListener('keyup', up)
+      window.removeEventListener('blur', blur)
       frame.removeEventListener('pointerdown', pdown)
       frame.removeEventListener('pointermove', pmove)
       frame.removeEventListener('pointerup', pup)
       frame.removeEventListener('wheel', wheel)
       v.scene.remove(world.group)
       vehicles.forEach((c) => v.scene.remove(c.mesh))
+      doors.forEach((d) => v.scene.remove(d.group))
       v.dispose()
     }
   }, [built, JSON.stringify(player.look), player.car]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const LOT_LABELS: Record<Place, string> = { home: 'Home', clothing: 'Threads', dealership: 'Motors', bar: 'The Dive', centre: centreUnlocked ? 'City Centre' : 'City Centre · locked', leaderboard: 'Leaderboard' }
-
   return (
     <div className="city">
-      <div className="iso-frame city-frame" ref={frameRef}>
+      <div className={`iso-frame city-frame${active ? '' : ' paused'}`} ref={frameRef}>
         <canvas ref={canvasRef} className="iso-canvas hd" role="img" aria-label="Island city, third-person view" />
         <div className={`veil${shown ? ' gone' : ''}`} role="status" aria-hidden={shown}>
           <b>Island city</b>
           <i />
           <span>Building the streets…</span>
         </div>
-        {(Object.keys(LOT_LABELS) as Place[]).map((id) => (
-          <button key={id} ref={(el) => (tagRefs.current[id] = el)} className="place-btn" style={{ opacity: 0 }} onClick={() => {
-              const lot = worldFor(centreUnlocked).lots.find((l) => l.id === id)
-              if (lot) returnTo = { x: lot.door.x, z: lot.door.z, rotY: 0 }
-              enter(id)
-            }} aria-label={`Enter ${LOT_LABELS[id]}`}>
-            {LOT_LABELS[id]}
-          </button>
-        ))}
+        <div ref={doorLabelRef} className={`door-label${doorLabel ? ' on' : ''}${doorLabel?.near ? ' near' : ''}${doorLabel?.locked ? ' locked' : ''}`} aria-hidden>
+          {doorLabel?.near && <kbd>E</kbd>}
+          {doorLabel?.text}
+        </div>
+        {wipe && <div className="door-wipe" style={{ '--wx': `${wipe.x}px`, '--wy': `${wipe.y}px`, background: wipe.color } as React.CSSProperties} />}
+        {/* keyboard and screen-reader route into every place */}
+        <nav className="sr-only" aria-label="Places in the city">
+          {worldFor(centreUnlocked).lots.map((l) => (
+            <button key={l.id} onClick={() => enter(l.id)}>Enter {l.label}</button>
+          ))}
+        </nav>
         <canvas ref={mapRef} width={150} height={150} className="minimap" aria-hidden />
         {speed !== null && (
           <div className="speedo" aria-live="off">
@@ -483,7 +622,7 @@ export function City({ player, centreUnlocked, enter }: { player: Player; centre
         )}
       </div>
       <p className="city-hint">
-        <kbd>WASD</kbd> move · <kbd>Shift</kbd> sprint · <kbd>Space</kbd> jump / handbrake · <kbd>F</kbd> get in or out of a car · <kbd>E</kbd> enter · drag to look around · scroll to zoom
+        <kbd>WASD</kbd> move · <kbd>Shift</kbd> sprint · <kbd>Space</kbd> jump / handbrake · <kbd>F</kbd> car · walk up to a glowing door and press <kbd>E</kbd>, or click a door · drag to look around
       </p>
     </div>
   )

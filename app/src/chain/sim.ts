@@ -6,7 +6,7 @@ import { payoutFor } from './types'
 interface SimState {
   balance: number
   nextId: number
-  markets: Omit<Market, 'myYes' | 'myNo' | 'claimed' | 'isAuthority'>[]
+  markets: (Omit<Market, 'myYes' | 'myNo' | 'claimed' | 'isAuthority'> & { mine?: boolean })[]
   positions: Record<string, { yes: number; no: number; claimed: boolean }>
   challenges: Omit<Challenge, 'iAmChallenger' | 'iAmOpponent' | 'iAmArbiter'>[]
 }
@@ -58,14 +58,27 @@ export class SimClient implements ChainClient {
     return this.s.balance
   }
   async listMarkets(): Promise<Market[]> {
+    // you only resolve markets you created; the city's own markets resolve themselves when they close,
+    // with odds that follow their pools (so betting the long shot and resolving it yourself is gone)
+    let changed = false
+    for (const m of this.s.markets) {
+      const mine = m.mine ?? Number(m.id) >= 10
+      if (!mine && !m.resolved && now() >= m.closeTs) {
+        const total = m.yesPool + m.noPool
+        m.resolved = true
+        m.outcome = rand(m.id) < (total ? m.yesPool / total : 0.5)
+        changed = true
+      }
+    }
+    if (changed) this.save()
     return this.s.markets.map((m) => {
       const p = this.s.positions[m.id] ?? { yes: 0, no: 0, claimed: false }
-      return { ...m, isAuthority: true, myYes: p.yes, myNo: p.no, claimed: p.claimed }
+      return { ...m, isAuthority: m.mine ?? Number(m.id) >= 10, myYes: p.yes, myNo: p.no, claimed: p.claimed }
     })
   }
   async createMarket(question: string, closeTs: number) {
     if (!question.trim()) throw new Error('Write a question for the market.')
-    this.s.markets.unshift({ id: String(this.s.nextId++), question: question.slice(0, 120), closeTs, yesPool: 0, noPool: 0, resolved: false, outcome: null })
+    this.s.markets.unshift({ id: String(this.s.nextId++), question: question.slice(0, 120), closeTs, yesPool: 0, noPool: 0, resolved: false, outcome: null, mine: true })
     this.save()
   }
   async placeBet(m: Market, side: boolean, sol: number) {
@@ -79,6 +92,7 @@ export class SimClient implements ChainClient {
   }
   async resolveMarket(m: Market, outcome: boolean) {
     const mk = this.s.markets.find((x) => x.id === m.id)!
+    if (!(mk.mine ?? Number(mk.id) >= 10)) throw new Error('Only the creator can resolve this market.')
     mk.resolved = true
     mk.outcome = outcome
     this.save()
@@ -93,7 +107,8 @@ export class SimClient implements ChainClient {
     return pay
   }
   async listChallenges(): Promise<Challenge[]> {
-    return this.s.challenges.map((c) => ({ ...c, iAmChallenger: c.challenger === this.me, iAmOpponent: c.opponent === this.me, iAmArbiter: true }))
+    // a neutral NPC referee settles practice bets: you never judge your own bet
+    return this.s.challenges.map((c) => ({ ...c, iAmChallenger: c.challenger === this.me, iAmOpponent: c.opponent === this.me, iAmArbiter: false }))
   }
   async createChallenge(terms: string, stake: number, opponent: string | null) {
     if (!terms.trim()) throw new Error('Write what the bet is about.')
@@ -101,17 +116,40 @@ export class SimClient implements ChainClient {
     const id = String(this.s.nextId++)
     this.s.challenges.unshift({ id, terms: terms.slice(0, 120), stake, challenger: this.me, opponent, state: 'open', winnerIsChallenger: null })
     this.save()
-    // NPC rivals accept after a beat (stand-in for a second wallet signing accept_challenge)
+    // an NPC rival matches the stake after a beat (stand-in for a second wallet signing accept_challenge),
+    // then the referee calls it a few seconds later: a fair coin, the winner takes both stakes
+    const step = (fn: (c: SimState['challenges'][number]) => void) => {
+      const s = load()
+      const c = s.challenges.find((x) => x.id === id)
+      if (!c) return
+      fn(c)
+      localStorage.setItem(KEY, JSON.stringify(s))
+      this.s = s
+      window.dispatchEvent(new Event('btp-chain'))
+    }
+    setTimeout(() => step((c) => c.state === 'open' && (c.state = 'accepted')), 1500)
+    setTimeout(
+      () =>
+        step((c) => {
+          if (c.state !== 'accepted') return
+          const won = Math.random() < 0.5
+          c.state = 'settled'
+          c.winnerIsChallenger = won
+        }),
+      6000,
+    )
     setTimeout(() => {
       const s = load()
       const c = s.challenges.find((x) => x.id === id)
-      if (c && c.state === 'open') {
-        c.state = 'accepted'
+      if (c?.state === 'settled' && c.winnerIsChallenger && !(c as { paid?: boolean }).paid) {
+        ;(c as { paid?: boolean }).paid = true
+        s.balance += c.stake * 2
         localStorage.setItem(KEY, JSON.stringify(s))
         this.s = s
+        window.dispatchEvent(new CustomEvent('btp-duel', { detail: { won: true } }))
         window.dispatchEvent(new Event('btp-chain'))
-      }
-    }, 1500)
+      } else if (c?.state === 'settled') window.dispatchEvent(new CustomEvent('btp-duel', { detail: { won: false } }))
+    }, 6100)
   }
   async acceptChallenge(c: Challenge) {
     this.spend(c.stake)
@@ -133,6 +171,13 @@ export class SimClient implements ChainClient {
     this.s.balance += ch.stake
     this.save()
   }
+}
+
+// deterministic 0..1 from a market id, so a market resolves the same way on every reload
+function rand(id: string) {
+  let h = 2166136261
+  for (const ch of 'btp' + id) h = Math.imul(h ^ ch.charCodeAt(0), 16777619)
+  return ((h >>> 0) % 10000) / 10000
 }
 
 export function resetSim() {
