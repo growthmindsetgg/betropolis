@@ -2,10 +2,12 @@
 // and a Rooster Rumble bout in between, each live for 2 minutes, the same show for every player (see
 // game/arena.ts). Your stake is taken when you bet and paid out when the event ends, even if you leave.
 // Player safety (docs/GAME-DESIGN.md section 6): daily loss limit, cooldown, reality check, no buying BPOL here.
-import { useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { ALL_IN_MIN, ArenaGame, boutFor, HORSES, LIVE, PERIOD, liveEvent, nextEvent, parseEvent, pickName, raceFor, racePositions, resultFor } from '../game/arena'
 import { ARENA_CHECK_EVERY, ARENA_DAILY_LOSS, arenaLimit, Dispatch, Player } from '../game/state'
 import { Shell } from './Places'
+
+const ArenaStage = lazy(() => import('./ArenaStage').then((m) => ({ default: m.ArenaStage })))
 
 const COOLDOWN_MS = 3000
 const CHIPS = [10, 50, 100, 250, 500]
@@ -81,6 +83,9 @@ export function Arena({ player, dispatch, onLeave }: { player: Player; dispatch:
                 <span className="live-dot">LIVE</span> {game === 'race' ? 'The 6 furlong Neon Cup' : `${boutFor(live.id).names[0]} vs ${boutFor(live.id).names[1]}`}
                 <span className="grow" /> {clock(live.start + LIVE - now)} left
               </div>
+              <Suspense fallback={<div className="arena-3d loading">Loading the live feed…</div>}>
+                <ArenaStage game={game} id={live.id} start={live.start} mine={myLive?.pick} />
+              </Suspense>
               {game === 'race' ? <RaceShow id={live.id} t={(now - live.start) / LIVE} mine={myLive?.pick} /> : <RumbleShow id={live.id} t={(now - live.start) / LIVE} mine={myLive?.pick} />}
               {myLive && <p className="meta mine">Your bet: {fmt(myLive.stake)} BPOL on {pickName(live.id, myLive.pick)}. Paid when the show ends.</p>}
             </>
