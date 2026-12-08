@@ -141,12 +141,18 @@ export class IsoView {
   }
 
   /** Fixed-step loop on a timer (keeps running in background tabs where rAF pauses). */
+  /** While true the world is frozen: no updates and no redraws (the last frame stays on the canvas). */
+  paused = false
+
   start(fps = 30) {
     this.last = performance.now()
     this.timer = window.setInterval(() => {
       const now = performance.now()
       const dt = Math.min(0.1, (now - this.last) / 1000)
       this.last = now
+      // an overlay (BetOS, the bag, a shop panel) covers the world: stop redrawing under it. A canvas that
+      // repaints 30 times a second under translucent, scrolling UI made Chrome smear ghost copies of that UI.
+      if (this.paused) return
       this.t += dt
       this.updaters.forEach((f) => f(dt, this.t))
       this.render()
