@@ -19,9 +19,9 @@ function useBuy(player: Player, dispatch: Dispatch) {
   const [msg, setMsg] = useState<string | null>(null)
   const buy = (base: number, name: string, patch: Partial<Player>) => {
     const price = priceFor(player, base)
-    if (player.cash < price) return setMsg(`${name} costs $${price.toLocaleString()}. You have $${player.cash.toLocaleString()}.`)
+    if (player.cash < price) return setMsg(`${name} costs ${price.toLocaleString()} BPOL. You have ${player.cash.toLocaleString()} BPOL. Top up at the BPOL exchange (+ BPOL in the top bar).`)
     dispatch({ type: 'patch', patch: { ...patch, cash: player.cash - price } })
-    setMsg(`Bought ${name} for $${price.toLocaleString()}.`)
+    setMsg(`Bought ${name} for ${price.toLocaleString()} BPOL.`)
   }
   return { msg, buy }
 }
@@ -47,7 +47,7 @@ export function Clothing({ player, dispatch, onLeave }: { player: Player; dispat
                   {owned ? (
                     <button className="btn small" disabled={player.look.outfit === o.id} onClick={() => wear({ outfit: o.id })}>{player.look.outfit === o.id ? 'Wearing' : 'Wear'}</button>
                   ) : (
-                    <button className="btn small primary" onClick={() => buy(o.price, o.name, { outfits: [...player.outfits, o.id], look: { ...player.look, outfit: o.id } })}>${priceFor(player, o.price).toLocaleString()}</button>
+                    <button className="btn small primary" onClick={() => buy(o.price, o.name, { outfits: [...player.outfits, o.id], look: { ...player.look, outfit: o.id } })}>{priceFor(player, o.price).toLocaleString()} BPOL</button>
                   )}
                 </div>
               )
@@ -64,7 +64,7 @@ export function Clothing({ player, dispatch, onLeave }: { player: Player; dispat
                   {owned ? (
                     <button className="btn small" disabled={player.look.hat === h.id} onClick={() => wear({ hat: h.id })}>{player.look.hat === h.id ? 'Wearing' : 'Wear'}</button>
                   ) : (
-                    <button className="btn small primary" onClick={() => buy(h.price, h.name, { hats: [...player.hats, h.id], look: { ...player.look, hat: h.id } })}>${priceFor(player, h.price).toLocaleString()}</button>
+                    <button className="btn small primary" onClick={() => buy(h.price, h.name, { hats: [...player.hats, h.id], look: { ...player.look, hat: h.id } })}>{priceFor(player, h.price).toLocaleString()} BPOL</button>
                   )}
                 </div>
               )
@@ -90,7 +90,7 @@ export function Dealership({ player, dispatch, onLeave }: { player: Player; disp
             {player.car === c.id ? (
               <span className="meta">Parked at home</span>
             ) : (
-              <button className="btn primary" onClick={() => buy(c.price, c.name, { car: c.id })}>Buy for ${priceFor(player, c.price).toLocaleString()}</button>
+              <button className="btn primary" onClick={() => buy(c.price, c.name, { car: c.id })}>Buy for {priceFor(player, c.price).toLocaleString()} BPOL</button>
             )}
           </div>
         ))}
@@ -243,7 +243,7 @@ export function Leaderboard({ rows, onLeave }: { rows: Row[]; onLeave: () => voi
             <tr key={r.name} className={r.you ? 'you' : ''}>
               <td>{i + 1}</td>
               <td>{r.name}{r.you && ' (you)'}</td>
-              <td>${Math.round(r.wealth).toLocaleString()}</td>
+              <td>{Math.round(r.wealth).toLocaleString()} BPOL</td>
               <td>{Math.round(r.accuracy * 100)}%</td>
               <td>{r.streak}</td>
             </tr>

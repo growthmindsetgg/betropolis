@@ -6,9 +6,10 @@ import { listWorldMarkets, WorldMarket } from '../chain/polymarket'
 import type { InjectedWallet } from '../chain/wallet'
 import { Dispatch, Player, rewardFor } from '../game/state'
 
+import { BPOL_PER_SOL } from '../game/bpol'
 import { money, Msg, Odds, pct, timeLeft, Toast } from './marketBits'
 
-const CASH_PER_SOL_PROFIT = 500
+const CASH_PER_SOL_PROFIT = BPOL_PER_SOL
 const SolanaTab = lazy(() => import('./SolanaMarkets'))
 
 type Tab = 'solana' | 'world' | 'city'
@@ -164,7 +165,7 @@ function CityTab({ client, player, dispatch, seed }: { client: ChainClient; play
       if (profit > 0) {
         const cash = rewardFor(player, profit * CASH_PER_SOL_PROFIT)
         dispatch({ type: 'cash', delta: cash })
-        return `Claimed ${pay.toFixed(3)} SOL and earned $${cash.toLocaleString()} city cash.`
+        return `Claimed ${pay.toFixed(3)} SOL and earned ${cash.toLocaleString()} BPOL.`
       }
       return pay > 0 ? `Refunded ${pay.toFixed(3)} SOL.` : 'Position closed. Better luck next market.'
     })

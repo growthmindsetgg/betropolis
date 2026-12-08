@@ -36,7 +36,7 @@ export function Room({ player, dispatch, openPC, goOutside }: { player: Player; 
     if (player.lastAllowance === today) return setNote('You already slept today. Come back tomorrow for your next allowance.')
     const amt = rewardFor(player, ALLOWANCE)
     dispatch({ type: 'patch', patch: { lastAllowance: today, cash: player.cash + amt } })
-    setNote(`You wake up rested. Daily allowance: +$${amt}.`)
+    setNote(`You wake up rested. Daily allowance: +${amt} BPOL.`)
   }
   actionsRef.current = { pc: openPC, bed: sleep, wardrobe: () => setWardrobe((w) => !w), door: goOutside }
 

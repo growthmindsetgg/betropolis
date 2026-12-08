@@ -99,7 +99,7 @@ export function Creator({ dispatch }: { dispatch: Dispatch }) {
           </div>
         </fieldset>
 
-        <button className="btn primary big" onClick={moveIn}>Move in with ${STARTING_CASH.toLocaleString()}</button>
+        <button className="btn primary big" onClick={moveIn}>Move in with {STARTING_CASH.toLocaleString()} BPOL</button>
       </section>
     </div>
   )

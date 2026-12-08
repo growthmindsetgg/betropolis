@@ -36,6 +36,16 @@ The `anchor`/`solana` CLIs aren't needed; Solana Playground builds and deploys i
 
 Bar challenges need **three wallets**: the challenger, the opponent and the arbiter. The program won't let the arbiter be either player. Use a third Phantom account as `VITE_ARBITER` so it can press Settle in the app. The Playground wallet only works as arbiter if you import it into Phantom. Markets are resolved by whichever wallet created them.
 
+## BPOL, the city currency
+
+Everything in the city is priced in **BPOL**: clothes, hats, cars and leaderboard wealth. New players move in with 2,000 BPOL and get a daily allowance.
+
+- **Buy BPOL:** press **+ BPOL** in the top bar. The rate is fixed: **0.001 SOL = 10 BPOL** (1 SOL = 10,000 BPOL). Packs from 0.001 to 1 SOL, or type any amount. The payment is a real Solana devnet transfer to the city treasury (`VITE_BPOL_TREASURY`), and each payment is credited once.
+- **Earn BPOL:** winning a prediction market pays BPOL (10,000 BPOL per 1 SOL profit on city markets, 100 BPOL per 1 mUSDC profit on Solana markets). Hustlers get +10%.
+- **Prototype limits:** the BPOL balance is kept by the game on this device. An on-chain BPOL token and a treasury program are Phase 2.
+
+To turn on purchases on a deployed site, set `VITE_BPOL_TREASURY` to the team's devnet wallet address.
+
 ## Live Solana markets (pm-AMM) and world odds (Polymarket)
 
 The PC has three tabs:
