@@ -107,3 +107,58 @@ export function resultFor(id: string): { winner: number; odds: number[] } {
   return { winner: b.winner, odds: b.odds }
 }
 export const pickName = (id: string, pick: number) => (parseEvent(id).game === 'race' ? HORSES[pick].name : boutFor(id).names[pick as 0 | 1])
+
+// ---------- the venue's programme (what is on the big screen right now) ----------
+/** Venue clock: real time, plus an offset that only the dev hook (`window.__arena`) ever changes. */
+export const venueClock = { offset: 0 }
+export const venueNow = () => Date.now() + venueClock.offset
+
+export interface Programme {
+  phase: 'live' | 'pre'
+  event: ArenaEvent
+  /** share of the live window that has passed (0..1, live only) */
+  t: number
+  /** ms until the event starts (0 while live) */
+  toStart: number
+}
+/** The event the whole venue is watching: the one that is live, else whichever starts next. */
+export function programme(now = venueNow()): Programme {
+  for (const g of ['race', 'rumble'] as const) {
+    const l = liveEvent(g, now)
+    if (l) return { phase: 'live', event: l, t: Math.min(1, (now - l.start) / LIVE), toStart: 0 }
+  }
+  const r = nextEvent('race', now)
+  const b = nextEvent('rumble', now)
+  const event = r.start < b.start ? r : b
+  return { phase: 'pre', event, t: 0, toStart: event.start - now }
+}
+
+// The 3D race runs three laps of an oval. These are the distances shown in the venue: the same winner and
+// the same order at the post as raceFor, with the gaps tightened so finishes are close, then the field eases up.
+export const OVAL = { half: 40, radius: 22, laps: 3 }
+export const OVAL_LAP = 4 * OVAL.half + 2 * Math.PI * OVAL.radius
+export const RACE_DIST = OVAL_LAP * OVAL.laps
+const RACE_SECS = (RACE_RUN * LIVE) / 1000
+/** Metres covered by each horse at a moment of the live window (t = 0..1), the same for every viewer. */
+export function raceDistances(race: Race, t: number) {
+  const k = Math.min(1, t / RACE_RUN)
+  const after = Math.max(0, t - RACE_RUN) * (LIVE / 1000) // seconds past the winner's finish
+  return race.finish.map((f, i) => {
+    const g = 0.16 * (1 - 1 / f) // how far behind at the post, as a share of the race
+    const surge = 0.007 * Math.sin(k * 9 + race.wobble[i]) * Math.sin(Math.PI * k)
+    let d = RACE_DIST * (k - g * k * k + surge)
+    if (after > 0) {
+      const v = (RACE_DIST * (1 - 2 * g)) / RACE_SECS // speed at the post
+      const tau = Math.min(after, v / 0.7) // ease up at 0.7 m/s²
+      d += v * tau - 0.35 * tau * tau
+    }
+    return Math.max(0, d)
+  })
+}
+/** Speed (m/s) of each horse at t (for the gait and the commentary). */
+export function raceSpeeds(race: Race, t: number) {
+  const step = 0.25 / (LIVE / 1000)
+  const a = raceDistances(race, Math.max(0, t - step))
+  const b = raceDistances(race, t)
+  return b.map((x, i) => (x - a[i]) / 0.25)
+}
