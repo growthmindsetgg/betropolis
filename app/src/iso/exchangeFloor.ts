@@ -288,11 +288,11 @@ export function createFloor(host: HTMLElement, onPick?: (p: PitId) => void): Flo
     s.ctx.fillText(p.name.toUpperCase(), 256, 82)
     track(s.tex)
     const sign = new THREE.Mesh(track(new THREE.PlaneGeometry(3.6, 1.12)), track(new THREE.MeshBasicMaterial({ map: s.tex, toneMapped: false, side: THREE.DoubleSide })))
-    sign.position.set(0, 6.6, 0)
+    sign.position.set(0, 10.3, 0) // high enough to clear the big board from the camera
     g.add(sign)
     for (const sx of [-1.4, 1.4]) {
-      const wire = new THREE.Mesh(track(new THREE.BoxGeometry(0.03, H - 7.2, 0.03)), gold)
-      wire.position.set(sx, 7.16 + (H - 7.2) / 2, 0)
+      const wire = new THREE.Mesh(track(new THREE.BoxGeometry(0.03, H - 10.86, 0.03)), gold)
+      wire.position.set(sx, 10.86 + (H - 10.86) / 2, 0)
       g.add(wire)
     }
     // invisible pick volume
@@ -450,7 +450,7 @@ export function createFloor(host: HTMLElement, onPick?: (p: PitId) => void): Flo
     const belling = now < bellUntil
     const cheer = mood === 'up' || belling
     // camera: a slow drift across the floor, always looking at the board
-    camera.position.set(Math.sin(t * 0.06) * 7, 8.2 + Math.sin(t * 0.09) * 0.8, 17 + Math.cos(t * 0.05) * 1.5)
+    camera.position.set(Math.sin(t * 0.06) * 7, 7.6 + Math.sin(t * 0.09) * 0.6, 12.8 + Math.cos(t * 0.05) * 1.4)
     camera.lookAt(Math.sin(t * 0.06) * 2, 4.2, -5)
     // board: red flash when the market dumps, a green pulse on a rip
     if (mood === 'down') boardMat.color.copy(Math.sin(t * 10) > 0 ? red : white)
