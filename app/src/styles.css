@@ -225,3 +225,12 @@ legend { font-weight: 800; font-size: 0.9rem; margin-bottom: 0.15rem; }
 @keyframes veil { 0% { transform: translateX(-100%); } 100% { transform: translateX(260%); } }
 @media (prefers-reduced-motion: reduce) { .veil i::after { animation: none; width: 100%; opacity: 0.6; } .veil { transition: none; } }
 .stage-canvas.hd { image-rendering: auto; }
+
+/* ---- BPOL exchange ---- */
+.exchange { width: min(640px, 100%); }
+.packs { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 0.6rem; margin: 0.8rem 0; }
+.pack { background: #172b4d; color: #e8f1ff; border: 2px solid #2b4569; border-radius: 12px; padding: 0.7rem 0.5rem; display: grid; gap: 0.2rem; cursor: pointer; font: inherit; text-align: center; }
+.pack strong { color: var(--sun); font-size: 1.05rem; }
+.pack span { color: #9fb3d1; font-size: 0.85rem; }
+.pack.on { border-color: #c9a6ff; background: #9945ff; }
+.pack.on span { color: #f1e6ff; }
