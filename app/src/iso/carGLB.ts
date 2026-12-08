@@ -271,7 +271,7 @@ export function driveCar(obj: THREE.Object3D, speed: number, dt: number, opts: {
   const acc = (speed - rig.v) / dt
   rig.v = speed
   rig.acc += (THREE.MathUtils.clamp(acc, -40, 40) - rig.acc) * ease(dt, 6)
-  rig.pitch += (THREE.MathUtils.clamp(rig.acc * 0.0035, -0.045, 0.045) - rig.pitch) * ease(dt, 8)
+  rig.pitch += (THREE.MathUtils.clamp(-rig.acc * 0.0035, -0.045, 0.045) - rig.pitch) * ease(dt, 8)
   rig.roll += (THREE.MathUtils.clamp(speed * yawRate * 0.004, -0.06, 0.06) - rig.roll) * ease(dt, 8)
   rig.body.rotation.set(rig.pitch, 0, rig.roll)
   rig.brake.visible = opts.brake ?? (rig.acc < -2.5 && Math.abs(speed) > 0.3)

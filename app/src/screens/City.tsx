@@ -329,6 +329,7 @@ export function City({ player, centreUnlocked, enter, active = true }: { player:
         if (!spot) return
         pos.copy(spot)
         driving.speed = 0
+        driveCar(m, 0, 0.016, { brake: false }) // brake lights off once parked
         driving = null
         v.scene.add(me) // takes the driver out of the car's group
         setSeated(me, false)
