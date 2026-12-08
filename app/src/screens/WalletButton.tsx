@@ -94,7 +94,7 @@ export function WalletButton({ w }: { w: WalletState }) {
           )}
         </>
       ) : (
-        <button className="btn small" onClick={w.open} disabled={w.connecting}>{w.connecting ? 'Check your wallet…' : 'Connect wallet'}</button>
+        <button className="gbtn purple" onClick={w.open} disabled={w.connecting}>{w.connecting ? 'Check your wallet…' : 'Connect wallet'}</button>
       )}
       {!rpcOk && <span className="net-badge bad" title="VITE_RPC_URL does not point at devnet">RPC is not devnet</span>}
       {error &&

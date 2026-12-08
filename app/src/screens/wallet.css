@@ -1,5 +1,5 @@
 /* Top-bar wallet area (WalletButton.tsx) */
-.wallet-area { position: relative; display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; }
+.wallet-area { position: relative; display: inline-flex; flex-wrap: nowrap; align-items: center; gap: 0.4rem; }
 .net-badge { display: inline-block; padding: 0.15rem 0.5rem; border: 2px solid var(--ink, #1d1b3a); border-radius: 999px; background: #ffe066; color: #1d1b3a; font-weight: 800; font-size: 0.72rem; letter-spacing: 0.02em; text-transform: uppercase; white-space: nowrap; }
 .net-badge.bad { background: #ff6b6b; color: #fff; }
 .wallet-chip { font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -20,3 +20,7 @@
 .wallet-picker p { margin: 0; line-height: 1.4; }
 .wallet-list { display: grid; gap: 0.45rem; }
 .wallet-list .btn { width: 100%; justify-content: center; text-align: center; text-decoration: none; }
+/* inside the floating game HUD: badge and button side by side */
+.ghud-right .wallet-area { flex-wrap: nowrap; }
+@media (max-width: 720px) { .ghud-right .net-badge { display: none; } }
+.ghud-right .wallet-area .gbtn { white-space: nowrap; }
