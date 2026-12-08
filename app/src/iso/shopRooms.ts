@@ -213,10 +213,11 @@ function room(b: Build, o: { floor: THREE.Material; wall: string; back?: string;
   const wall = b.mat(o.wall, 0.85)
   const back = b.mat(o.back ?? o.wall, 0.85)
   const trim = b.mat(o.trim ?? '#f6f2ea', 0.5)
-  b.box(W + 0.4, 0.1, D, o.floor, 0, -0.1, zc, 0, b.shell)
+  const FD = D + 3 // floor and side walls run 3 m past the open front, under the camera
+  b.box(W + 0.4, 0.1, FD, o.floor, 0, -0.1, Z0 + FD / 2, 0, b.shell)
   b.box(W + 0.4, H, 0.2, back, 0, 0, Z0 - 0.1, 0, b.shell)
-  b.box(0.2, H, D, wall, X0 - 0.1, 0, zc, 0, b.shell)
-  b.box(0.2, H, D, wall, X1 + 0.1, 0, zc, 0, b.shell)
+  b.box(0.2, H, FD, wall, X0 - 0.1, 0, Z0 + FD / 2, 0, b.shell)
+  b.box(0.2, H, FD, wall, X1 + 0.1, 0, Z0 + FD / 2, 0, b.shell)
   b.box(W + 0.4, 0.16, D, b.mat(o.ceil ?? '#f4f1ea', 0.9), 0, H, zc, 0, b.shell)
   // skirting and a crown line
   b.box(W, 0.14, 0.04, trim, 0, 0, Z0 + 0.02, 0, b.shell)
@@ -280,7 +281,7 @@ function threads(): ShopScene {
     b.box(w, 0.06, 0.06, b.mat('#b5838f', 0.6), cx, 0.55, Z0 + 0.3)
   }
   rack(-5.6, forSale.slice(0, 2))
-  rack(1.0, forSale.slice(2))
+  rack(0.3, forSale.slice(2))
 
   // long mirror between the racks
   b.box(1.2, 2.6, 0.08, b.mat('#c9a14a', 0.35, 1), -0.75, 0.15, Z0 + 0.06)
@@ -301,7 +302,7 @@ function threads(): ShopScene {
   b.box(4.4, 0.18, 1.2, b.mat('#ffffff', 0.4), -3.3, 0, -1.4)
   b.cyl(2.6, 0.02, b.mat('#f59bb3', 0.9), -3.3, 0, -1.2, 24)
   forSale.forEach((o, i) => {
-    const x = -4.95 + i * 1.1
+    const x = -4.7 + i * 1.02
     const z = -1.4 + (i % 2) * 0.12
     const y = 0.18
     b.cyl(0.18, 0.04, chrome, x, y, z, 14)
@@ -338,7 +339,7 @@ function threads(): ShopScene {
   plant(b, -5.4, 2.2)
   plant(b, 3.6, -1.6, 0.9)
 
-  const cam: V3 = [-0.6, 2.8, 7.4]
+  const cam: V3 = [-1.0, 2.8, 7.6]
   return {
     root: b.finish(),
     keepers: [
@@ -351,7 +352,7 @@ function threads(): ShopScene {
         ry: face(cam, 1.7, 0.2),
       },
     ],
-    cam: { pos: cam, look: [-0.7, 1.3, -1.3], fov: 42 },
+    cam: { pos: cam, look: [-1.15, 1.3, -1.3], fov: 42 },
     focus: [[1.7, 1.9, 0.2], [-3.3, 1.2, -1.4], [-0.75, 1.5, Z0]],
     mood: { bg: 0xf1e6d2, hemi: 1.5, sky: 0xfff4ea, ground: 0x9a7a5a, sun: 1.6, sunColor: 0xfff1d6, env: 0.7, exposure: 1.0, bloom: 0.18, threshold: 0.95 },
     picks: b.picks,
@@ -583,7 +584,7 @@ function mart(): ShopScene {
   // baskets by the door
   for (let i = 0; i < 3; i++) b.box(0.5, 0.3, 0.35, b.mat('#e2483d', 0.6), -5.3, i * 0.12, 2.3)
 
-  const cam: V3 = [-0.9, 3.0, 7.6]
+  const cam: V3 = [-1.3, 3.0, 7.6]
   return {
     root: b.finish(),
     keepers: [
@@ -596,7 +597,7 @@ function mart(): ShopScene {
         ry: face(cam, 1.1, 0.3),
       },
     ],
-    cam: { pos: cam, look: [-1.0, 1.2, -1.2], fov: 42 },
+    cam: { pos: cam, look: [-1.45, 1.2, -1.2], fov: 42 },
     focus: [[1.1, 1.9, 0.3], [-3.6, 0.9, vz], [-3.4, 1.3, gz]],
     mood: { bg: 0xf1e6d2, hemi: 1.6, sky: 0xf4fff8, ground: 0x8a8a7a, sun: 1.4, sunColor: 0xfff1d6, env: 0.7, exposure: 1.0, bloom: 0.2, threshold: 0.92 },
     picks: b.picks,
@@ -638,7 +639,7 @@ function motors(): ShopScene {
   for (let i = 0; i <= 6; i++) b.box(0.1, 3.3, 0.1, frame, -5.8 + i * (11.6 / 6), 0.35, Z0 + 0.08)
   b.box(11.8, 0.12, 0.12, frame, 0, 0.3, Z0 + 0.08)
   b.box(11.8, 0.12, 0.12, frame, 0, 3.6, Z0 + 0.08)
-  b.sign('Island Motors', '#2f4470', '#f7cf5a', 3.4, 0.5, -1.5, 3.95, Z0 + 0.15, 0.7)
+  b.sign('Island Motors', '#2f4470', '#f7cf5a', 3.4, 0.46, -1.5, 3.88, Z0 + 0.15, 0.7)
 
   // cars for sale, each with a price stand; the top car turns on a turntable
   const spots = [
@@ -675,8 +676,8 @@ function motors(): ShopScene {
   b.box(0.54, 0.32, 0.01, b.glow('#8fc8f0', 1.1), dx - 0.4, 0.98, dz - 0.225)
   b.box(0.3, 0.02, 0.2, b.mat('#f6f2ea', 0.8), dx + 0.5, 0.81, dz + 0.1)
   b.box(0.2, 0.06, 0.08, b.mat('#f7cf5a', 0.3, 1), dx + 0.6, 0.81, dz - 0.2)
-  b.box(0.6, 0.08, 0.6, b.mat('#1d1b22', 0.6), dx, 0.5, dz - 1.0)
-  b.box(0.6, 0.7, 0.08, b.mat('#1d1b22', 0.6), dx, 0.58, dz - 1.3)
+  b.box(0.6, 0.08, 0.6, b.mat('#1d1b22', 0.6), dx + 0.7, 0.5, dz - 1.3)
+  b.box(0.6, 0.7, 0.08, b.mat('#1d1b22', 0.6), dx + 0.7, 0.58, dz - 1.6)
   plant(b, 5.2, 1.6, 1.1)
   plant(b, -5.3, 1.8, 1.1)
 
