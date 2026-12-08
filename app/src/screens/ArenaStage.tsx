@@ -239,8 +239,9 @@ export function ArenaStage({ view, bets, onWindow, onDoor }: { view: StageView; 
     k.box(114, 0.25, 0.15, 0, 12.2, gz + 0.9, '#ff3fa4', 'glow')
     for (const x of [-54, -27, 0, 27, 54]) k.box(0.5, 12.5, 0.5, x, 6.25, gz - 13.5, '#f6f2ea')
     // the big screen in the infield, and floodlight towers
-    k.box(25, 10.8, 0.7, 0, 11.1, -3.4, '#1d1b3a', 'gloss')
-    for (const x of [-8, 8]) k.box(0.8, 6.5, 0.8, x, 3.25, -3.6, '#2f4470', 'gloss')
+    // raised on thin posts at its edges so the race camera at the rail sees the far straight underneath it
+    k.box(25, 10.8, 0.7, 0, 15.1, -3.4, '#1d1b3a', 'gloss')
+    for (const x of [-12.2, 12.2]) k.box(0.35, 9.8, 0.35, x, 4.9, -3.6, '#2f4470', 'gloss')
     for (const [x, z] of [[-70, -42], [70, -42], [-70, 32], [70, 32]]) {
       k.add(new THREE.CylinderGeometry(0.35, 0.6, 26, 8), '#b9b4aa', 'gloss', new THREE.Matrix4().makeTranslation(x, 13, z))
       k.add(new THREE.BoxGeometry(6, 3, 0.6), night ? '#fff3da' : '#e9e6df', 'glow', new THREE.Matrix4().lookAt(new THREE.Vector3(x, 26, z), new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 1, 0)).setPosition(x, 26.5, z))
@@ -288,7 +289,7 @@ export function ArenaStage({ view, bets, onWindow, onDoor }: { view: StageView; 
     // ---------- screens ----------
     const big = canvasTex(640, 256)
     const bigScreen = new THREE.Mesh(new THREE.PlaneGeometry(24, 9.6), new THREE.MeshBasicMaterial({ map: big.tex, toneMapped: false }))
-    bigScreen.position.set(0, 11.1, -3.0)
+    bigScreen.position.set(0, 15.1, -3.0)
     const odds = canvasTex(320, 160)
     const oddsScreen = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 1.8), new THREE.MeshBasicMaterial({ map: odds.tex, toneMapped: false }))
     oddsScreen.position.set(bx - 0.08, FLOOR + 4.0, 46)
@@ -905,7 +906,7 @@ export function ArenaStage({ view, bets, onWindow, onDoor }: { view: StageView; 
       } else {
         // the parade and the big screen
         wantPos.set(0, FLOOR + 3.7, RAIL_Z + 4.5)
-        wantLook.set(0, 3, 14)
+        wantLook.set(0, 5.5, 14) // tilted up a little so the raised big screen stays in frame
         wantFov = 44
       }
       const kc = 1 - Math.exp(-dt * (v === 'show' ? 2.2 : 3.5))
