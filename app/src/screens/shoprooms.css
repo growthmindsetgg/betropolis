@@ -1,0 +1,40 @@
+/* 3D shop interiors behind the shop panels (ShopRoom.tsx). The room fills the stage under the place layer;
+   once it is ready the panel docks to the right and turns translucent so the room shows. */
+.shoproom { position: absolute; inset: 0; z-index: 9; opacity: 0; transition: opacity 0.35s ease; background: #1d1b3a; }
+.shoproom.on { opacity: 1; }
+.shoproom-canvas { display: block; width: 100%; height: 100%; }
+.shoproom.solo { position: fixed; }
+.shoproom-solo .shoproom-close { position: fixed; right: 16px; top: 16px; z-index: 10000; }
+.shoproom-solo .shoproom { z-index: 9999; }
+
+/* clicks pass through the empty part of the place layer to the room (items on display are clickable) */
+.place-layer:has(> .place.has-room) { pointer-events: none; place-items: start end; padding-right: 0.5rem; }
+.place.has-room {
+  pointer-events: auto;
+  width: min(560px, 100%);
+  background: color-mix(in srgb, var(--sand) 86%, transparent);
+  backdrop-filter: blur(8px) saturate(1.1);
+  -webkit-backdrop-filter: blur(8px) saturate(1.1);
+}
+.place.has-room .shop,
+.place.has-room .bar,
+.place.has-room .wagie { grid-template-columns: 1fr; }
+.place.has-room .mirror.small { position: static; justify-self: center; }
+.place.has-room .grid { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
+.place.has-room .grid.cars { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
+
+/* a card picked by clicking the item in the room */
+.place [data-pick].picked { animation: shoproom-pick 1.5s ease-out; }
+@keyframes shoproom-pick {
+  0%, 30% { box-shadow: 0 0 0 4px var(--sun, #f7cf5a), 4px 4px 0 var(--ink); transform: translateY(-3px); }
+  100% { box-shadow: none; transform: none; }
+}
+
+@media (max-width: 760px) {
+  .place-layer:has(> .place.has-room) { place-items: start center; padding-right: 0; }
+  .place.has-room { background: color-mix(in srgb, var(--sand) 94%, transparent); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .shoproom { transition: none; }
+  .place [data-pick].picked { animation: none; outline: 4px solid var(--sun, #f7cf5a); }
+}
