@@ -132,7 +132,7 @@ function ranksBoard() {
 
 // ======================================================================================
 // ---------- pedestrians wearing the animated CC0 body ----------
-const GLB_PEDS = 8 // at most this many animated bodies (the nearest pedestrians); the rest stay procedural
+const GLB_PEDS = 4 // at most this many animated bodies (the nearest pedestrians); the rest stay procedural
 const GLB_RANGE = 45 // metres; further away nobody needs the detail
 /** Ground speed (m/s) at which the CC0 walk clip's feet don't slide at timeScale 1. Tune by eye. */
 const PED_WALK = 1.7
