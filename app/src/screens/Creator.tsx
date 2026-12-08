@@ -131,7 +131,7 @@ export function Creator({ dispatch }: { dispatch: Dispatch }) {
             ))}
           </div>
         </div>
-        <Cycler label="Hair" value={look.hair} options={HAIRS} onChange={(hair) => set({ hair })} />
+        {/* hair style and face are fixed on the realistic body, so only hair colour is offered */}
         <div className="maker-field">
           <span className="cycler-label">Hair colour</span>
           <div className="swatches">
@@ -140,7 +140,6 @@ export function Creator({ dispatch }: { dispatch: Dispatch }) {
             ))}
           </div>
         </div>
-        <Cycler label="Face" value={look.face} options={FACES} onChange={(face) => set({ face })} />
         <Cycler label="Starter fit" value={look.outfit} options={outfitIds} onChange={(outfit) => {
           set({ outfit })
           setWave((w) => w + 1)
