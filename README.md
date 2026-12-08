@@ -4,7 +4,7 @@ Prediction markets as a living island city, on Solana.
 
 Create a character, wake up in your room, open the PC to bet Yes/No on real-world events, then walk out into the city to buy clothes and cars, challenge other players to head-to-head bets at the bar, and climb the leaderboard to unlock the city centre.
 
-**Play it:** https://betropolis-city.vercel.app (mirror: https://growthmindsetgg.github.io/betropolis/). Runs in simulation mode until the program is deployed to devnet.
+**Play it:** https://betropolis-city.vercel.app (mirror: https://growthmindsetgg.github.io/betropolis/). Runs on Solana devnet: connect Phantom or Solflare set to devnet.
 
 Built for the Solana [Perps and Prediction Markets hackathon](https://hackathons.solana.com/hackathons/perps-and-prediction-markets).
 See [CLAUDE.md](CLAUDE.md) for the full product brief and phased roadmap.
@@ -17,24 +17,26 @@ npm install
 npm run dev
 ```
 
-Out of the box the game runs in **simulation mode**: the PC markets and bar escrow follow the same rules as the on-chain program, with a local 5 SOL play balance. Controls: click objects in your room; in the city walk with WASD/arrow keys and press E at a door, or click any building.
+Without a wallet the game runs in **simulation mode**: the city markets and bar escrow follow the same rules as the on-chain program, with a local 5 SOL play balance. Connect Phantom or Solflare (set to devnet) and everything runs on Solana devnet. Controls: click objects in your room; in the city walk with WASD/arrow keys and press E at a door, or click any building.
 
-## Go live on Solana devnet
+## On Solana devnet
 
-The `anchor`/`solana` CLIs aren't needed; Solana Playground builds and deploys in the browser.
+The Betropolis program is deployed on devnet at `3JZLP2dzfkKQVgzxuLpH95KzczaxUqSiVPaLpiq5XtXC`, and the game uses it by default (no settings needed). With a wallet connected:
 
-1. Open https://beta.solpg.io, create an Anchor project, and replace `src/lib.rs` with [programs/betropolis/src/lib.rs](programs/betropolis/src/lib.rs).
-2. Connect the Playground wallet, airdrop devnet SOL (`solana airdrop 5`), then **Build** and **Deploy**. Playground rewrites `declare_id!` to your program ID.
-3. Export the IDL (Build panel → Export IDL) and save it as `app/src/chain/idl.json`. Check that it has a top-level `"address"` field (Anchor 0.30 format); the app can't load the older format.
-4. Create `app/.env` from `app/.env.example`:
-   ```
-   VITE_PROGRAM_ID=<your program id>
-   VITE_ARBITER=<wallet that settles bar challenges>
-   ```
-5. Copy the real program ID back into `declare_id!` in `lib.rs` and `Anchor.toml`, and commit.
-6. `npm run dev`, click **Connect wallet** (Phantom or Solflare on devnet). The PC and bar now send real devnet transactions.
+- **City markets** (PC, third tab): create a market, bet SOL Yes or No, the creator resolves it, winners claim their share of the pot.
+- **Bar challenges**: stake SOL against another player; both stakes sit in an on-chain escrow until the arbiter settles. The program won't let the arbiter be either player. The default arbiter is the team wallet `35JnBgk3TtBfvXwt9qb8GUP3E8numRgrsowyahBGfxQj` (override with `VITE_ARBITER`).
 
-Bar challenges need **three wallets**: the challenger, the opponent and the arbiter. The program won't let the arbiter be either player. Use a third Phantom account as `VITE_ARBITER` so it can press Settle in the app. The Playground wallet only works as arbiter if you import it into Phantom. Markets are resolved by whichever wallet created them.
+How it was built and deployed, and why Solana Playground no longer works on devnet: [docs/DEPLOY.md](docs/DEPLOY.md).
+
+## BPOL, the city currency
+
+Everything in the city is priced in **BPOL**: clothes, hats, cars and leaderboard wealth. New players move in with 2,000 BPOL and get a daily allowance.
+
+- **Buy BPOL:** press **+ BPOL** in the top bar. The rate is fixed: **0.001 SOL = 10 BPOL** (1 SOL = 10,000 BPOL). Packs from 0.001 to 1 SOL, or type any amount. The payment is a real Solana devnet transfer to the city treasury (`VITE_BPOL_TREASURY`), and each payment is credited once.
+- **Earn BPOL:** winning a prediction market pays BPOL (10,000 BPOL per 1 SOL profit on city markets, 100 BPOL per 1 mUSDC profit on Solana markets). Hustlers get +10%.
+- **Prototype limits:** the BPOL balance is kept by the game on this device. An on-chain BPOL token and a treasury program are Phase 2.
+
+Payments go to the team devnet treasury `4aAbnreFu4aWVodMrYVrjLGcWUZJQzSmxSD3s16fffPT` by default (override with `VITE_BPOL_TREASURY`). The token plan for mainnet is in [docs/BPOL.md](docs/BPOL.md).
 
 ## Live Solana markets (pm-AMM) and world odds (Polymarket)
 
@@ -44,7 +46,7 @@ The PC has three tabs:
 |---|---|---|
 | **Solana markets** | Live prediction markets on the [Predict pm-AMM](https://predict-pm-amm.dev) (program `GV1FMGHRYBjQLaghE5fnGuYCuCcpdt3GD5xEX3TwN16y`). Buy Yes/No shares with test mUSDC, claim winnings after resolution. | **Real**, Solana devnet. Test money only. |
 | **World odds** | What the world is betting on, from Polymarket's public Gamma API. "Open a city market on this" turns a real question into a city market. | Real data, read-only. No trading. |
-| **City markets** | Player-made pooled markets on our own program (`programs/betropolis`). | Simulation until the program is deployed to devnet. |
+| **City markets** | Player-made pooled markets on our own program (`programs/betropolis`). | **Real**, Solana devnet (program `3JZLP2dz...`). Simulation when no wallet is connected. |
 
 To bet on the Solana tab: install Phantom or Solflare, switch it to devnet, click **Connect wallet**, press **Get 1,000 test mUSDC** (pm-AMM faucet, once per hour), and get a little devnet SOL for fees from https://faucet.solana.com. Winning a market also pays city cash, which feeds the leaderboard.
 

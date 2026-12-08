@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
 import { onChainReady } from './chain/config'
 import { resetSim, SimClient } from './chain/sim'
 import type { ChainClient } from './chain/types'
@@ -8,6 +8,8 @@ import { CENTRE_RANK, itemValue, Player, RIVALS, TRAITS, usePlayer } from './gam
 import { City, Place } from './screens/City'
 import { Creator } from './screens/Creator'
 import { Markets } from './screens/Markets'
+
+const Exchange = lazy(() => import('./screens/Exchange'))
 import { Bar, Centre, Clothing, Dealership, Leaderboard, Row } from './screens/Places'
 import { Room } from './screens/Room'
 
@@ -28,6 +30,7 @@ export default function App() {
   const [player, dispatch] = usePlayer()
   const [screen, setScreen] = useState<Screen>('room')
   const [pc, setPc] = useState(false)
+  const [exchange, setExchange] = useState(false)
   const [wallet, setWallet] = useState<{ name: string; provider: InjectedWallet } | null>(null)
   const [walletErr, setWalletErr] = useState<string | null>(null)
 
@@ -72,7 +75,8 @@ export default function App() {
             <span>{TRAITS[player.trait].name}</span>
           </div>
         </div>
-        <div className="hud-stat"><span>Cash</span><strong>${player.cash.toLocaleString()}</strong></div>
+        <div className="hud-stat"><span>BPOL</span><strong>{player.cash.toLocaleString()}</strong></div>
+        <button className="btn small primary" onClick={() => setExchange(true)} title="Buy BPOL with SOL">+ BPOL</button>
         <div className="hud-stat"><span>Rank</span><strong>#{rank}</strong></div>
         <div className="hud-stat"><span>Streak</span><strong>{player.stats.streak}</strong></div>
         <span className="grow" />
@@ -106,6 +110,11 @@ export default function App() {
         {screen === 'centre' && <Centre player={player} unlocked={unlocked} rank={rank} onLeave={leave} />}
       </main>
 
+      {exchange && (
+        <Suspense fallback={null}>
+          <Exchange player={player} dispatch={dispatch} wallet={wallet?.provider ?? null} onConnect={connect} onClose={() => setExchange(false)} />
+        </Suspense>
+      )}
       {pc && <Markets client={client} player={player} dispatch={dispatch} wallet={wallet?.provider ?? null} onConnect={connect} onClose={() => setPc(false)} />}
     </div>
   )

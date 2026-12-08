@@ -7,9 +7,11 @@ import type { InjectedWallet } from './wallet'
 
 const idlModules = import.meta.glob('./idl.json', { eager: true }) as Record<string, { default: Idl }>
 export const IDL: Idl | null = idlModules['./idl.json']?.default ?? null
-export const PROGRAM_ID = import.meta.env.VITE_PROGRAM_ID as string | undefined
+// Deployed to devnet on Dec 8, 2026 (programs/betropolis). Override with VITE_PROGRAM_ID.
+export const PROGRAM_ID = (import.meta.env.VITE_PROGRAM_ID as string | undefined) || '3JZLP2dzfkKQVgzxuLpH95KzczaxUqSiVPaLpiq5XtXC'
 const RPC = (import.meta.env.VITE_RPC_URL as string | undefined) || 'https://api.devnet.solana.com'
-const ARBITER = import.meta.env.VITE_ARBITER as string | undefined
+// Team devnet arbiter that settles bar challenges. Override with VITE_ARBITER.
+const ARBITER = (import.meta.env.VITE_ARBITER as string | undefined) || '35JnBgk3TtBfvXwt9qb8GUP3E8numRgrsowyahBGfxQj'
 export const onChainReady = Boolean(PROGRAM_ID && IDL)
 
 const sol = (lamports: BN | number) => Number(lamports.toString()) / LAMPORTS_PER_SOL

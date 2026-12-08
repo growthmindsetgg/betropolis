@@ -3,6 +3,7 @@ name = "betropolis"
 version = "0.1.0"
 description = "Betropolis: parimutuel prediction markets and head-to-head bet escrow"
 edition = "2021"
+rust-version = "1.79"
 
 [lib]
 crate-type = ["cdylib", "lib"]
@@ -17,4 +18,4 @@ no-log-ix-name = []
 idl-build = ["anchor-lang/idl-build"]
 
 [dependencies]
-anchor-lang = { version = "0.30.1", features = ["init-if-needed"] }
+anchor-lang = { version = "0.31.1", features = ["init-if-needed"] }
