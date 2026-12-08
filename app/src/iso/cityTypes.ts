@@ -32,4 +32,8 @@ export interface CityWorld {
   roads: [number, number][][] // polylines of road centre lines (for the minimap)
   size: { minX: number; maxX: number; minZ: number; maxZ: number } // land bounds (minimap)
   update: (dt: number, t: number) => void // animate water, traffic, pedestrians, etc.
+  // optional extras (the screen works without them)
+  isHill?: (x: number, z: number) => boolean // scenery hills (not walkable), drawn darker on the minimap
+  setNight?: (n: number) => void // 0 = day, 1 = night: lit windows, street lamps, neon, sea tint
+  readonly night?: number // the last value passed to setNight
 }
