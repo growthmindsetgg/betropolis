@@ -135,7 +135,7 @@
 .maker.cv2 .maker-stage {
   filter: none;
   width: min(100%, 560px);
-  height: clamp(380px, 64vh, 700px);
+  height: clamp(300px, calc(100vh - 23rem), 700px);
 }
 .cs-stage {
   position: relative;
