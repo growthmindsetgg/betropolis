@@ -66,7 +66,7 @@ function callFor(p: Programme, mine?: number): string {
     const gap = (d[a] - d[b]) / LENGTH
     if (d[a] > RACE_DIST - 140) return `Into the home straight! ${n(a)} from ${n(b)}, the crowd is on its feet!`
     const beat = Math.floor((p.t * LIVE) / 6500) % 4
-    if (beat === 0) return `Lap ${lap} of ${OVAL.laps}: ${n(a)} leads by ${gap.toFixed(1)} from ${n(b)}.`
+    if (beat === 0) return `Lap ${lap} of ${OVAL.laps}: ${n(a)} leads ${gap < 1 ? "by a head" : `by ${Math.round(gap)} length${Math.round(gap) === 1 ? "" : "s"}`} from ${n(b)}.`
     if (beat === 1) return gap < 1 ? `${n(b)} is right on ${n(a)}'s shoulder!` : `${n(a)} is pulling clear!`
     if (beat === 2 && mine != null) return `Your horse ${n(mine)} is running ${ord(order.indexOf(mine) + 1)}.`
     return `${n(order[2])} sits third, ${n(order[5])} has work to do at the back.`
@@ -109,24 +109,25 @@ export function Arena({ player, dispatch, onLeave }: { player: Player; dispatch:
   const [view, setView] = useState<StageView>('show')
   const panel = view === 'window'
 
-  // ---------- leaving: the door, the button or Esc ----------
-  const leaving = useRef(false)
-  const toDoor = useCallback(() => {
-    if (leaving.current) return
-    leaving.current = true
-    setView('door')
-    setTimeout(onLeave, 650)
-  }, [onLeave])
-  const openWindow = useCallback(() => setView('window'), [])
+  // ---------- getting around: rail, Lucky's window (right), the door (left); leave by the door, the button or Esc ----------
   const viewNow = useRef(view)
   viewNow.current = view
+  const toDoor = useCallback(() => {
+    if (viewNow.current === 'door') onLeave() // clicking the door once you've walked to it
+    else setView('door')
+  }, [onLeave])
+  const openWindow = useCallback(() => setView('window'), [])
   useEffect(() => {
     const key = (ev: KeyboardEvent) => {
       if ((ev.target as HTMLElement)?.tagName === 'INPUT') return
-      if (ev.key === 'Escape') {
+      const k = ev.key
+      if (k === 'Escape') {
         if (viewNow.current === 'window') setView('show')
         else onLeave()
-      } else if (ev.key === 'b' || ev.key === 'B') setView((v) => (v === 'window' ? 'show' : 'window'))
+      } else if (k === 'b' || k === 'B') setView((v) => (v === 'window' ? 'show' : 'window'))
+      else if (k === 'ArrowRight' || k === 'd' || k === 'D') setView((v) => (v === 'door' ? 'show' : 'window'))
+      else if (k === 'ArrowLeft' || k === 'a' || k === 'A') setView((v) => (v === 'window' ? 'show' : 'door'))
+      else if (k === 'Enter' && viewNow.current === 'door') onLeave()
     }
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
@@ -154,8 +155,9 @@ export function Arena({ player, dispatch, onLeave }: { player: Player; dispatch:
   // ---------- commentary ticker ----------
   const myLivePick = bets.find((b) => b.id === e.id)?.pick
   const line = callFor(prog, live ? myLivePick : undefined)
-  const [ticker, setTicker] = useState<string[]>([])
-  useEffect(() => setTicker((t) => (t[t.length - 1] === line ? t : [...t, line].slice(-4))), [line])
+  const [ticker, setTicker] = useState<{ id: number; text: string }[]>([])
+  const lineNo = useRef(0)
+  useEffect(() => setTicker((t) => (t[t.length - 1]?.text === line ? t : [...t, { id: ++lineNo.current, text: line }].slice(-4))), [line])
 
   // ---------- Lucky's window (the bet itself: rules exactly as before) ----------
   const [game, setGame] = useState<ArenaGame>(() => (nextEvent('race').start < nextEvent('rumble').start ? 'race' : 'rumble'))
@@ -282,10 +284,13 @@ export function Arena({ player, dispatch, onLeave }: { player: Player; dispatch:
       {!panel && (
         <footer className="av-ticker" aria-live="polite">
           {ticker.map((l, i) => (
-            <span key={`${i}-${l}`} className={i === ticker.length - 1 ? 'now' : ''}>
-              {l}
+            <span key={l.id} className={i === ticker.length - 1 ? 'now' : ''}>
+              {l.text}
             </span>
           ))}
+          <small className="av-hint">
+            {view === 'door' ? 'The door back to the city: click it or press Enter to leave · → back to the rail' : "← A the door · D → Lucky's window (B)"}
+          </small>
         </footer>
       )}
 

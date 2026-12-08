@@ -326,6 +326,7 @@ export function ArenaStage({ view, bets, onWindow, onDoor }: { view: StageView; 
     const blobMat = new THREE.MeshBasicMaterial({ map: blobTex.tex, transparent: true, depthWrite: false })
     const blobs = new THREE.InstancedMesh(blobGeo, blobMat, 9)
     blobs.renderOrder = 1
+    blobs.frustumCulled = false // its bounds are cached from the first frame, before the animals arrive
     scene.add(blobs)
     const ringGeo = new THREE.RingGeometry(0.85, 1.1, 32).rotateX(-Math.PI / 2)
     const ringMat = new THREE.MeshBasicMaterial({ color: 0xffd166, transparent: true, opacity: 0.9, toneMapped: false, depthWrite: false })
@@ -882,8 +883,8 @@ export function ArenaStage({ view, bets, onWindow, onDoor }: { view: StageView; 
       let wantFov = 42
       if (v === 'window') {
         wantPos.set(10.4, FLOOR + 2.55, 47.9)
-        wantLook.set(LUCKY.x, FLOOR + 1.75, LUCKY.z + 1.7) // Lucky left of centre, clear of the bet panel
-        wantFov = 40
+        wantLook.set(LUCKY.x, FLOOR + 2.5, LUCKY.z + 1.7) // Lucky left of centre, clear of the bet panel
+        wantFov = 48
       } else if (v === 'door') {
         wantPos.set(-11, FLOOR + 2.4, 46.5)
         wantLook.set(DOOR.x, FLOOR + 1.4, DOOR.z)

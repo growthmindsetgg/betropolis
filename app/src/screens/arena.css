@@ -86,6 +86,11 @@
 .av-lucky p { margin: 0; font-weight: 700; }
 .av-small { font-size: 0.75rem; color: var(--mute); margin: 0; }
 
+/* buttons sit on dark glass here, so give them their ink back */
+.arena-venue .btn { color: var(--ink); }
+.arena-venue .btn.primary { color: var(--paper); }
+.av-hint { font-size: 0.72rem; opacity: 0.75; text-shadow: 0 1px 3px #000; margin-top: 2px; }
+
 @media (max-width: 760px) {
   .av-title { display: none; }
   .av-board { top: auto; bottom: 70px; width: 46%; }
