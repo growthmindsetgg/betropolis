@@ -5,7 +5,8 @@ import type { CityWorld, Lot, Place } from '../iso/cityTypes'
 import { buildCityWorld } from '../iso/cityWorld'
 import { bakedCar, type CarSeat } from '../iso/props'
 import { IsoView } from '../iso/engine'
-import { applySky, hdify, hdWater } from '../iso/hdify'
+import { hdify } from '../iso/hdify'
+import { cityDaylight } from '../iso/sky'
 import { animateWalk, character, CharacterRig, setSeated } from '../iso/models'
 import { navGrid } from '../iso/nav'
 import { axes, CLICK_SLOP, MOVE_CODES, typing } from '../game/input'
@@ -18,6 +19,7 @@ let returnTo: { x: number; z: number; rotY: number } | null = null
 interface Vehicle { carId: string; mesh: THREE.Group; speed: number; maxSpeed: number }
 
 const HORIZON = 0xcfe9f5
+const NIGHT_KEY = 'betropolis.cityNight'
 const SUN_DIR = new THREE.Vector3(-30, 60, 18) // matches IsoView.sunAt
 const WALK = 6
 const SPRINT = 11
@@ -35,6 +37,17 @@ export function City({ player, centreUnlocked, enter, active = true }: { player:
   activeRef.current = active
   const [hint, setHint] = useState<{ text: string; key?: string } | null>(null)
   const [speed, setSpeed] = useState<number | null>(null)
+  // day / night: the toggle sets a target, the loop eases the lighting toward it over ~2.5 s
+  const [night, setNight] = useState(() => localStorage.getItem(NIGHT_KEY) === '1')
+  const nightRef = useRef(night)
+  nightRef.current = night
+  const toggleNight = () =>
+    setNight((n) => {
+      localStorage.setItem(NIGHT_KEY, n ? '0' : '1')
+      return !n
+    })
+  const toggleNightRef = useRef(toggleNight)
+  toggleNightRef.current = toggleNight
   const enterRef = useRef(enter)
   enterRef.current = enter
   // the island is built after the loading veil has painted, so the click that opened the city stays responsive
@@ -60,20 +73,13 @@ export function City({ player, centreUnlocked, enter, active = true }: { player:
     if (!built) return
     const world: CityWorld = built
     const v = new IsoView(canvasRef.current!, { hd: true, perspective: 55, background: HORIZON, shadowSize: 40 })
-    applySky(v.renderer, v.scene, SUN_DIR)
-    v.scene.fog = new THREE.Fog(HORIZON, 110, 330)
-    v.scene.environmentIntensity = 0.55
-    v.renderer.toneMappingExposure = 0.82
-    v.hemi.intensity = 0.7
-    v.sun.intensity = 2.9
-    if (v.bloom) {
-      v.bloom.threshold = 1.0 // lamps, neon and window glints glow; sunlit walls don't
-      v.bloom.strength = 0.3
-      v.bloom.radius = 0.4
-    }
+    // sky dome, reflections, sun, fog, exposure and bloom for day and night (bloom: lamps, neon and lit windows glow; sunlit walls don't)
+    const daylight = cityDaylight(v, SUN_DIR)
+    let nightLevel = nightRef.current ? 1 : 0
+    daylight.set(nightLevel)
+    world.setNight?.(nightLevel)
 
     hdify(world.group, v.renderer)
-    const waterTick = hdWater(world.group)
     v.scene.add(world.group)
     const cam = v.camera as THREE.PerspectiveCamera
 
@@ -175,6 +181,7 @@ export function City({ player, centreUnlocked, enter, active = true }: { player:
       keys.add(e.code)
       if (MOVE_CODES.includes(e.code)) (path = []), (pendingDoor = null)
       if (e.code === 'KeyF') toggleCar()
+      if (e.code === 'KeyN') toggleNightRef.current()
       if (e.code === 'KeyE' && !driving) {
         const d = nearDoor()
         if (d) enterDoor(d)
@@ -336,12 +343,13 @@ export function City({ player, centreUnlocked, enter, active = true }: { player:
     bctx.fillStyle = '#1f7fa0'
     bctx.fillRect(0, 0, base.width, base.height)
     for (let x = S.minX - 20; x < S.maxX + 20; x += 1.5)
-      for (let z = S.minZ - 20; z < S.maxZ + 20; z += 1.5)
-        if (world.isLand(x, z)) {
-          const [mx, mz] = toMap(x, z)
-          bctx.fillStyle = '#7cc47a'
-          bctx.fillRect(mx, mz, 1.5 * mapScale + 0.5, 1.5 * mapScale + 0.5)
-        }
+      for (let z = S.minZ - 20; z < S.maxZ + 20; z += 1.5) {
+        const fill = world.isLand(x, z) ? '#7cc47a' : world.isHill?.(x, z) ? '#3f8f4a' : ''
+        if (!fill) continue
+        const [mx, mz] = toMap(x, z)
+        bctx.fillStyle = fill
+        bctx.fillRect(mx, mz, 1.5 * mapScale + 0.5, 1.5 * mapScale + 0.5)
+      }
     bctx.strokeStyle = '#e8e4da'
     bctx.lineWidth = 3 * mapScale
     bctx.lineCap = 'round'
@@ -406,7 +414,11 @@ export function City({ player, centreUnlocked, enter, active = true }: { player:
     let lastSpeed = -1
     const stop = v.addUpdater((dt, t) => {
       world.update(dt, t)
-      waterTick(t)
+      const goal = nightRef.current ? 1 : 0
+      if (nightLevel !== goal) {
+        nightLevel = goal > nightLevel ? Math.min(goal, nightLevel + dt / 2.5) : Math.max(goal, nightLevel - dt / 2.5)
+        world.setNight?.(daylight.set(nightLevel))
+      }
       const { x: ix, y: iy } = activeRef.current && !entering ? axes(keys) : { x: 0, y: 0 }
       const sprint = keys.has('ShiftLeft') || keys.has('ShiftRight')
 
@@ -503,6 +515,10 @@ export function City({ player, centreUnlocked, enter, active = true }: { player:
       camReady = true
       cam.position.copy(camPos)
       cam.lookAt(lookAt)
+      if (freeCam) {
+        cam.position.copy(freeCam.pos)
+        cam.lookAt(freeCam.look)
+      }
       const fov = 55 + (driving ? Math.min(14, Math.abs(driving.speed) * 0.35) : 0)
       if (Math.abs(cam.fov - fov) > 0.05) {
         cam.fov = THREE.MathUtils.lerp(cam.fov, fov, 0.1)
@@ -560,7 +576,8 @@ export function City({ player, centreUnlocked, enter, active = true }: { player:
       drawMap()
     })
 
-    if (import.meta.env.DEV) (window as any).__city = { pos, vehicles, keys, get driving() { return driving }, toggleCar, cam, me, setCam: (yaw: number, pitch: number, dist: number) => ((camYaw = yaw), (camPitch = pitch), (camDist = dist), (lastDrag = performance.now() + 60000)) } // test hook, dev only
+    let freeCam: { pos: THREE.Vector3; look: THREE.Vector3 } | null = null
+    if (import.meta.env.DEV) (window as any).__city = { view: v, world, daylight, freeCam: (p?: number[], l?: number[]) => (freeCam = p && l ? { pos: new THREE.Vector3().fromArray(p), look: new THREE.Vector3().fromArray(l) } : null), pos, vehicles, keys, get driving() { return driving }, toggleCar, cam, me, setCam: (yaw: number, pitch: number, dist: number) => ((camYaw = yaw), (camPitch = pitch), (camDist = dist), (lastDrag = performance.now() + 60000)) } // test hook, dev only
     v.start(30)
     // compile every shader up front while the veil is still up, so the first seconds don't stutter
     let live = true
@@ -582,6 +599,7 @@ export function City({ player, centreUnlocked, enter, active = true }: { player:
       frame.removeEventListener('pointerup', pup)
       frame.removeEventListener('wheel', wheel)
       v.scene.remove(world.group)
+      daylight.dispose()
       vehicles.forEach((c) => v.scene.remove(c.mesh))
       doors.forEach((d) => v.scene.remove(d.group))
       v.dispose()
@@ -609,6 +627,10 @@ export function City({ player, centreUnlocked, enter, active = true }: { player:
           ))}
         </nav>
         <canvas ref={mapRef} width={150} height={150} className="minimap" aria-hidden />
+        <button type="button" className="daynight" onClick={toggleNight} aria-pressed={night} title="Day or night (N)">
+          <span aria-hidden className={night ? 'moon' : 'sun'} />
+          {night ? 'Night' : 'Day'}
+        </button>
         {speed !== null && (
           <div className="speedo" aria-live="off">
             <strong>{speed}</strong>
@@ -622,7 +644,7 @@ export function City({ player, centreUnlocked, enter, active = true }: { player:
         )}
       </div>
       <p className="city-hint">
-        <kbd>WASD</kbd> move · <kbd>Shift</kbd> sprint · <kbd>Space</kbd> jump / handbrake · <kbd>F</kbd> car · walk up to a glowing door and press <kbd>E</kbd>, or click a door · drag to look around
+        <kbd>WASD</kbd> move · <kbd>Shift</kbd> sprint · <kbd>Space</kbd> jump / handbrake · <kbd>F</kbd> car · <kbd>N</kbd> day / night · walk up to a glowing door and press <kbd>E</kbd>, or click a door · drag to look around
       </p>
     </div>
   )

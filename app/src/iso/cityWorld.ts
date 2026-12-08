@@ -1,21 +1,24 @@
-// The island city: ocean, beaches, road grid + ring road, districts, the six gameplay lots and
-// ambient traffic / pedestrians / boats. Implements the CityWorld contract in cityTypes.ts.
+// The island city: a tropical island (beaches, foam, rocks, hills with a rocky peak, islets),
+// the street grid with its coastal ring road, districts, the gameplay lots and ambient traffic,
+// pedestrians and boats. Implements the CityWorld contract in cityTypes.ts. Look: docs/STYLE-GUIDE.md.
 //
 // Conventions: y is up, cars and characters face +z, so heading rotY = atan2(dx, dz).
 // Walkable heights: sand 0, roads 0.04, sidewalks / plazas / lawns 0.10, lots & piers 0.10–0.13.
 import * as THREE from 'three'
 import { RIVALS } from '../game/state'
 import type { AABB, CityWorld, Lot, ParkedCar, Place } from './cityTypes'
-import { bakeStatic, box, INK, mat, pixelTex, rng } from './kit'
-import { animateWalk, building, car, CharacterRig, palm } from './models'
 import {
-  bakedCar, bench, boat, collapseBaked, facade, FacadeName, fbox, flag, fuelPump, lifeguardTower, lounger, pedestrian, planter, sign,
-  streetLamp, trafficLight, umbrella,
-} from './props'
+  applyNight, facadeOf, FacadeKind, glowMat, glowsAtNight, hipRoof, lamps, palms, pbox, plainMat, rocks, roundTrees, signBoard, slab, Spot, wind,
+} from './cityKit'
+import { waterNormals } from './hdify'
+import { coast, groundHeight, hillHeight, isGround, isHill, ISLETS, seaMesh, terrainMesh } from './island'
+import { bakeStatic, box, pixelTex, rng } from './kit'
+import { animateWalk, car, CharacterRig } from './models'
+import { bakedCar, bench, boat, collapseBaked, fbox, flag, fuelPump, lifeguardTower, lounger, pedestrian, planter, trafficLight, umbrella } from './props'
 
 // ---------- layout constants ----------
-const AV = [-92, -46, 0, 46, 92] // avenue centre lines (x); ±92 is the ring road
-const ST = [-58, -20, 20, 58] // street centre lines (z); ±58 is the ring road
+const AV = [-92, -46, 0, 46, 92] // avenue centre lines (x); ±92 is the coastal ring road
+const ST = [-58, -20, 20, 58] // street centre lines (z); ±58 is the coastal ring road
 const RH = 3.5 // road half width (two 3.5 lanes)
 const KERB = RH + 1.1 // lamps / palms sit 1.1 back from the kerb
 const Y_G = 0.1 // sidewalk / block ground top
@@ -23,44 +26,30 @@ const Y_ROAD = 0.04
 const BX: [number, number][] = [[-86, -52], [-40, -6], [6, 40], [52, 86]] // block x ranges (columns C0..C3)
 const BZ: [number, number][] = [[-52, -26], [-14, 14], [26, 52]] // block z ranges (rows R0..R2)
 
-// land = union of rectangles (stepped corners); isLand uses exactly these
-const LAND: AABB[] = [
-  { x0: -110, x1: 110, z0: -65, z1: 65 },
-  { x0: -106, x1: 106, z0: -71, z1: 71 },
-  { x0: -100, x1: 100, z0: -75, z1: 75 },
-]
 const PIER_X = [50, 64, 78]
 const DECKS: AABB[] = [{ x0: 44, x1: 86, z0: 72, z1: 78 }, ...PIER_X.map((x) => ({ x0: x - 1.5, x1: x + 1.5, z0: 78, z1: 96 }))]
 
-// palette (kept small: every colour is one baked draw call + one outline draw call)
-const SAND = 0xf3d9a4
-const WET = 0xd9b77e
-const DEEP = 0x1c6f8c
-const FOAM = 0xf4fbff
-const ROAD = 0x55576a
-const WALK = 0xcfc7b6
-const PROM = 0xe8b48a
-const GRASS = 0x7cc46a
-const PAVE = 0xe2d6c0
-const PLAZA = 0xefe3cc
-const LOTC = 0x62646f
+// palette: see docs/STYLE-GUIDE.md
 const WHITE = 0xf4f4f4
 const YELLOW = 0xf2c230
 const RED = 0xe2483d
 const GREEN = 0x2fbf71
 const GOLD = 0xd4a73a
-const STONE = 0xb8b0a0
+const STONE = 0xc9c0ae
 const DECK = 0xb07a4a
 const PILE = 0x6b4a2e
 const POOL = 0x4fc3e8
+const TERRACOTTA = [0xc8553d, 0xd9703f, 0xb5483a, 0xe08a4f]
 const ROOFS = [0x7a6f86, 0xc25b3f, 0x5d6b7a, 0x3a3a50, 0x2f8f5b]
 const BRIGHT = [0xff6b57, 0x1aa0b8, 0xffd166, 0x7b61ff, 0x2f8f5b, 0xff9fb8]
+const NEON_PINK = 0xff3fa4
+const NEON_CYAN = 0x34e1ff
 
 type Face = 'S' | 'N' | 'E' | 'W'
 const FACE_ROT: Record<Face, number> = { S: 0, N: Math.PI, E: Math.PI / 2, W: -Math.PI / 2 }
 const FACE_DIR: Record<Face, [number, number]> = { S: [0, 1], N: [0, -1], E: [1, 0], W: [-1, 0] }
 
-// ---------- paths for traffic / pedestrians ----------
+// ---------- paths for traffic / pedestrians / boats ----------
 interface Path { x: number[]; z: number[]; cum: number[]; len: number }
 
 function makePath(pts: [number, number][]): Path {
@@ -124,6 +113,27 @@ function stepAgent(a: Agent, dt: number) {
   a.obj.rotation.y += d * Math.min(1, dt * 9)
 }
 
+/** A loop out at sea, `off` metres off the coast (rays from the centre, smoothed). */
+function seaLoop(off: number) {
+  const pts: [number, number][] = []
+  for (let k = 0; k < 96; k++) {
+    const a = (k / 96) * Math.PI * 2
+    let r = 60
+    while (coast(Math.cos(a) * r, Math.sin(a) * r) < off && r < 400) r += 2
+    pts.push([Math.cos(a) * r, Math.sin(a) * r])
+  }
+  const sm = pts.map((_, i) => {
+    let sx = 0, sz = 0
+    for (let d = -3; d <= 3; d++) {
+      const q = pts[(i + d + pts.length) % pts.length]
+      sx += q[0]
+      sz += q[1]
+    }
+    return [sx / 7, sz / 7] as [number, number]
+  })
+  return makePath(sm.reverse()) // reverse = anticlockwise seen from above
+}
+
 // ---------- cached textures ----------
 let ranksTex: THREE.Texture | null = null
 function ranksBoard() {
@@ -160,17 +170,6 @@ function ranksBoard() {
   return ranksTex
 }
 
-function waterTexture() {
-  return pixelTex(32, 32, (c) => {
-    c.fillStyle = '#1689a8'
-    c.fillRect(0, 0, 32, 32)
-    c.fillStyle = '#2aa3c2'
-    for (let i = 0; i < 12; i++) c.fillRect((i * 13) % 30, (i * 7) % 30, 4, 1)
-    c.fillStyle = '#7fd6ea'
-    for (let i = 0; i < 5; i++) c.fillRect((i * 11 + 5) % 30, (i * 9 + 3) % 30, 2, 1)
-  }, [175, 175])
-}
-
 // ======================================================================================
 export function buildCityWorld(centreUnlocked: boolean): CityWorld {
   const g = new THREE.Group()
@@ -179,7 +178,9 @@ export function buildCityWorld(centreUnlocked: boolean): CityWorld {
   const clear: { x: number; z: number }[] = [] // keep street props away from these
   const lots: Lot[] = []
   const r = rng(20261207)
-  let seed = 1
+  const palmSpots: Spot[] = []
+  const treeSpots: Spot[] = []
+  const lampSpots: Spot[] = []
 
   const add = (...o: THREE.Object3D[]) => o.forEach((c) => g.add(c))
   const solid = (x0: number, x1: number, z0: number, z1: number) => blockers.push({ x0, x1, z0, z1 })
@@ -190,6 +191,18 @@ export function buildCityWorld(centreUnlocked: boolean): CityWorld {
     const c = Math.abs(Math.cos(rotY))
     const s = Math.abs(Math.sin(rotY))
     return { hx: c * 0.85 + s * 1.8, hz: s * 0.85 + c * 1.8 }
+  }
+  const TRIM = plainMat(0xf6f2ea, 0.6)
+  const ROOFTOP = plainMat(0xb9b4aa, 0.85)
+  const DOORM = plainMat(0x2a2f3a, 0.35, 0.4)
+  const RAIL = plainMat(0xbfe6f2, 0.08, 0.4)
+  const METAL = plainMat(0xd9dde2, 0.35, 0.7)
+  const cyl = (rt: number, rb: number, h: number, m: THREE.Material, x: number, y: number, z: number, seg = 12, shadow = true) => {
+    const c = new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, h, seg), m)
+    c.position.set(x, y + h / 2, z)
+    c.castShadow = shadow
+    c.receiveShadow = true
+    return c
   }
 
   /** Put a local (+z facing) model at (x, z) facing `face`; adds a blocker; returns the door point. */
@@ -203,11 +216,17 @@ export function buildCityWorld(centreUnlocked: boolean): CityWorld {
     return { x: x + dx * (d / 2 + doorDist), z: z + dz * (d / 2 + doorDist) }
   }
 
-  const tree = (x: number, z: number, h = 5.5) => {
-    const p = palm(seed++, h + r() * 1.8)
-    p.position.set(x, Y_G, z)
-    add(p)
+  const tree = (x: number, z: number, y = Y_G) => {
+    palmSpots.push({ x, z, y, rot: r() * Math.PI * 2, s: 0.78 + r() * 0.34 })
     solidC(x, z, 0.5, 0.5, 0.1)
+  }
+  const roundTree = (x: number, z: number, y = Y_G) => {
+    treeSpots.push({ x, z, y, rot: r() * 6, s: 0.85 + r() * 0.35 })
+    solidC(x, z, 0.5, 0.5, 0.1)
+  }
+  const lamp = (x: number, z: number, ax: number, az: number, y = Y_G) => {
+    lampSpots.push({ x, z, y, rot: Math.atan2(ax, az) })
+    solidC(x, z, 0.42, 0.42, 0.1)
   }
 
   const staticCar = (id: string, x: number, z: number, rotY: number, y = Y_G) => {
@@ -221,131 +240,161 @@ export function buildCityWorld(centreUnlocked: boolean): CityWorld {
 
   const roofSign = (text: string, bg: string, fg: string, x: number, y: number, z: number, w: number, h: number, rotY: number) => {
     const s = new THREE.Group()
-    s.add(box(0.3, 1.2, 0.3, INK, -w * 0.35, 0, 0), box(0.3, 1.2, 0.3, INK, w * 0.35, 0, 0), box(w + 0.3, h + 0.3, 0.3, INK, 0, 1.05, 0))
-    s.add(sign(text, bg, w, h, 0, 1.2, 0.22, fg))
+    const frame = plainMat(0x2a2f3a, 0.5, 0.5)
+    s.add(pbox(0.3, 1.2, 0.3, frame, -w * 0.35, 0, 0), pbox(0.3, 1.2, 0.3, frame, w * 0.35, 0, 0), pbox(w + 0.3, h + 0.3, 0.3, frame, 0, 1.05, 0))
+    s.add(signBoard(text, bg, w, h, 0, 1.2, 0.24, fg))
     s.position.set(x, y, z)
     s.rotation.y = rotY
     add(s)
   }
 
-  // ---------- building kinds ----------
-  const apt = (x: number, z: number, w: number, d: number, h: number, f: FacadeName, roof: number, door: 1 | -1 = 1) => {
-    add(fbox(w, h, d, facade(f), x, Y_G, z))
+  // ---------- building kit ----------
+  /** Colourful mid-rise: plaster facade with shutters, balconies on the street side, parapet roof with tank and AC. */
+  const apt = (x: number, z: number, w: number, d: number, h: number, f: FacadeKind, roof: number, door: 1 | -1 = 1, balconies = true) => {
+    add(fbox(w, h, d, facadeOf(f), x, Y_G, z))
     const top = Y_G + h
-    add(box(w + 0.4, 0.4, d + 0.4, roof, x, top, z))
-    add(box(2.6, 1.8, 2.6, roof, x - w * 0.25, top + 0.4, z - d * 0.2)) // stair core
-    add(box(1.8, 1.6, 1.8, 0xc9c2b5, x + w * 0.22, top + 0.4, z + d * 0.15)) // water tank
-    add(box(1.2, 0.8, 1.6, 0xdedede, x + w * 0.05, top + 0.4, z - d * 0.25, { shadow: false })) // AC
-    add(box(1.6, 2.4, 0.2, 0x2a2238, x, Y_G, z + door * (d / 2 + 0.05), { shadow: false }))
-    add(box(2.8, 0.18, 1.3, roof, x, Y_G + 2.6, z + door * (d / 2 + 0.65), { shadow: false }))
+    const rm = plainMat(roof, 0.6)
+    add(pbox(w + 0.4, 0.4, d + 0.4, TRIM, x, top, z))
+    add(pbox(w - 0.2, 0.04, d - 0.2, ROOFTOP, x, top + 0.4, z, false))
+    for (const s of [-1, 1]) {
+      add(pbox(w + 0.4, 0.55, 0.2, TRIM, x, top + 0.4, z + s * (d / 2 + 0.1), false))
+      add(pbox(0.2, 0.55, d + 0.4, TRIM, x + s * (w / 2 + 0.1), top + 0.4, z, false))
+    }
+    add(pbox(2.6, 1.9, 2.6, rm, x - w * 0.25, top + 0.4, z - d * 0.2)) // stair core
+    add(cyl(0.85, 0.85, 1.5, plainMat(0xe8e2d6, 0.5), x + w * 0.22, top + 0.9, z + d * 0.15))
+    for (const sx of [-1, 1]) add(pbox(0.15, 0.5, 0.15, METAL, x + w * 0.22 + sx * 0.5, top + 0.4, z + d * 0.15, false))
+    add(pbox(1.2, 0.8, 1.6, METAL, x + w * 0.05, top + 0.44, z - d * 0.25, false)) // AC
+    if (balconies && h > 7) {
+      const fz = z + door * (d / 2)
+      for (let fl = 1; fl * 3 < h - 1.5; fl++) {
+        const y = Y_G + fl * 3 - 0.18
+        add(pbox(w * 0.86, 0.18, 1.1, TRIM, x, y, fz + door * 0.55, false))
+        add(pbox(w * 0.86, 0.9, 0.06, RAIL, x, y + 0.18, fz + door * 1.08, false))
+      }
+    }
+    add(pbox(1.8, 2.6, 0.12, DOORM, x, Y_G, z + door * (d / 2 + 0.06), false))
+    add(pbox(3, 0.18, 1.4, rm, x, Y_G + 2.8, z + door * (d / 2 + 0.7), false))
     solidC(x, z, w + 0.4, d + 0.4, 0)
     return top + 0.4
   }
 
-  interface TowerOpts { set?: number; crown?: number; spire?: boolean; heli?: boolean; podium?: boolean }
-  const tower = (x: number, z: number, w: number, d: number, h: number, f: FacadeName, o: TowerOpts = {}) => {
+  interface TowerOpts { set?: number; crown?: number; spire?: boolean; heli?: boolean; podium?: boolean; led?: number }
+  /** Glass tower: curtain wall, corner fins, a band every four floors, an LED crown that glows at night. */
+  const tower = (x: number, z: number, w: number, d: number, h: number, f: FacadeKind, o: TowerOpts = {}) => {
     let y = Y_G
     const top = Y_G + h
-    const crown = o.crown ?? INK
+    const crownM = plainMat(o.crown ?? 0x2a2f3a, 0.4, 0.5)
+    const F = facadeOf(f)
     if (o.podium) {
-      add(fbox(w + 3, 4.5, d + 3, facade('store'), x, y, z))
-      add(box(w + 3.4, 0.35, d + 3.4, 0xd8d2c6, x, y + 4.5, z))
+      add(fbox(w + 3, 4.5, d + 3, facadeOf('store'), x, y, z))
+      add(pbox(w + 3.4, 0.35, d + 3.4, TRIM, x, y + 4.5, z))
       y += 4.85
       solidC(x, z, w + 3.4, d + 3.4, 0)
     } else solidC(x, z, w, d)
+    const shaft = (sw: number, sd: number, y0: number, y1: number) => {
+      add(fbox(sw, y1 - y0, sd, F, x, y0, z))
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) add(pbox(0.34, y1 - y0, 0.34, crownM, x + (sx * sw) / 2, y0, z + (sz * sd) / 2, false))
+      for (let b = y0 + 13.2; b < y1 - 2; b += 13.2) add(pbox(sw + 0.24, 0.3, sd + 0.24, crownM, x, b - 0.3, z, false))
+    }
     let cw = w
     let cd = d
     if (o.set) {
       const h1 = (top - y) * o.set
-      add(fbox(w, h1, d, facade(f), x, y, z))
+      shaft(w, d, y, y + h1)
       y += h1
-      add(box(w + 0.4, 0.45, d + 0.4, crown, x, y, z))
-      y += 0.45
+      add(pbox(w + 0.5, 0.5, d + 0.5, crownM, x, y, z))
+      add(pbox(w - 0.4, 0.04, d - 0.4, ROOFTOP, x, y + 0.5, z, false))
+      y += 0.5
       cw = w * 0.72
       cd = d * 0.72
     }
-    add(fbox(cw, top - y, cd, facade(f), x, y, z))
+    shaft(cw, cd, y, top)
     y = top
-    add(box(cw + 0.4, 0.5, cd + 0.4, crown, x, y, z))
-    y += 0.5
+    add(pbox(cw + 0.5, 0.6, cd + 0.5, crownM, x, y, z))
+    add(pbox(cw + 0.56, 0.12, cd + 0.56, glowMat(o.led ?? 0xcfeaff, 3.2, 0.1), x, y + 0.42, z, false))
+    y += 0.6
     if (o.heli) {
       const s = Math.min(cw, cd) * 0.8
-      add(box(s, 0.2, s, 0x4a4a5a, x, y, z))
-      add(box(s * 0.12, 0.05, s * 0.6, YELLOW, x - s * 0.18, y + 0.2, z, { outline: false, shadow: false }))
-      add(box(s * 0.12, 0.05, s * 0.6, YELLOW, x + s * 0.18, y + 0.2, z, { outline: false, shadow: false }))
-      add(box(s * 0.36, 0.05, s * 0.12, YELLOW, x, y + 0.2, z, { outline: false, shadow: false }))
+      add(pbox(s, 0.2, s, plainMat(0x4a4a5a, 0.6), x, y, z))
+      const paint = plainMat(YELLOW, 0.5)
+      add(pbox(s * 0.12, 0.05, s * 0.6, paint, x - s * 0.18, y + 0.2, z, false), pbox(s * 0.12, 0.05, s * 0.6, paint, x + s * 0.18, y + 0.2, z, false))
+      add(pbox(s * 0.36, 0.05, s * 0.12, paint, x, y + 0.2, z, false))
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) add(pbox(0.25, 0.12, 0.25, glowMat(0x7fff9f, 4, 0.6), x + (sx * s) / 2, y + 0.2, z + (sz * s) / 2, false))
     } else {
-      add(box(cw * 0.55, 1.6, cd * 0.55, crown, x, y, z))
-      add(box(1.4, 0.8, 1.4, 0xdedede, x + cw * 0.32, y, z - cd * 0.3, { shadow: false }))
+      add(pbox(cw * 0.55, 1.6, cd * 0.55, crownM, x, y, z))
+      add(pbox(1.4, 0.8, 1.4, METAL, x + cw * 0.32, y, z - cd * 0.3, false))
     }
     if (o.spire) {
-      add(box(0.3, 7, 0.3, 0xdddddd, x, y + 1.6, z))
-      add(box(0.5, 0.5, 0.5, RED, x, y + 8.6, z, { material: mat(RED, { emissive: 0x9a1010 }), shadow: false }))
+      add(pbox(0.3, 7, 0.3, METAL, x, y + 1.6, z))
+      add(pbox(0.5, 0.5, 0.5, glowMat(0xff3030, 5, 1.5), x, y + 8.6, z, false))
     }
     return y + 1.6
   }
 
-  const shop = (x: number, z: number, face: Face, w: number, d: number, h: number, f: FacadeName, roof: number, text: string, bg: string, awn: number) => {
+  const shop = (x: number, z: number, face: Face, w: number, d: number, h: number, f: FacadeKind, roof: number, text: string, bg: string, awn: number) => {
     const s = new THREE.Group()
-    s.add(fbox(w, h, d, facade(f), 0, 0, 0))
-    s.add(fbox(w - 0.6, 3, 0.12, facade('store'), 0, 0, d / 2 + 0.06, false))
-    s.add(box(w + 0.4, 0.35, d + 0.4, roof, 0, h, 0))
-    s.add(box(1.2, 2.2, 0.14, 0x2a2238, 0, 0, d / 2 + 0.13, { shadow: false }))
-    s.add(box(w - 0.4, 0.14, 1.4, awn, 0, 2.85, d / 2 + 0.7), box(w - 0.4, 0.35, 0.1, awn, 0, 2.55, d / 2 + 1.4, { shadow: false }))
-    s.add(sign(text, bg, Math.min(w - 1, text.length * 0.8 + 1.4), 0.9, 0, 3.25, d / 2 + 0.1))
+    s.add(fbox(w, h, d, facadeOf(f), 0, 0, 0))
+    s.add(fbox(w - 0.6, 3, 0.12, facadeOf('store'), 0, 0, d / 2 + 0.06, false))
+    s.add(pbox(w + 0.4, 0.35, d + 0.4, plainMat(roof, 0.6), 0, h, 0))
+    s.add(pbox(1.4, 2.4, 0.14, DOORM, 0, 0, d / 2 + 0.13, false))
+    const am = plainMat(awn, 0.65)
+    s.add(pbox(w - 0.4, 0.14, 1.4, am, 0, 2.85, d / 2 + 0.7), pbox(w - 0.4, 0.35, 0.08, am, 0, 2.55, d / 2 + 1.4, false))
+    s.add(signBoard(text, bg, Math.min(w - 1, text.length * 0.8 + 1.4), 0.9, 0, 3.25, d / 2 + 0.12))
     return place(s, x, z, face, w + 0.4, d + 0.4)
   }
 
-  const house = (x: number, z: number, face: Face, w: number, d: number, f: FacadeName, roof: number) => {
+  const house = (x: number, z: number, face: Face, w: number, d: number, f: FacadeKind, roof: number) => {
     const s = new THREE.Group()
-    s.add(fbox(w, 3.4, d, facade(f), 0, 0, 0))
-    s.add(box(w + 0.6, 0.45, d + 0.6, roof, 0, 3.4, 0), box(w - 1.2, 0.45, d + 0.6, roof, 0, 3.85, 0), box(w - 3, 0.45, d + 0.6, roof, 0, 4.3, 0))
-    s.add(box(1.1, 2.0, 0.12, 0x6b4128, 0, 0, d / 2 + 0.02, { shadow: false }), box(1.6, 0.12, 0.8, 0xb8b4a8, 0, 0, d / 2 + 0.4, { shadow: false }))
-    s.add(box(0.6, 1.4, 0.6, 0x9b5e2e, w * 0.28, 3.8, -d * 0.15))
-    return place(s, x, z, face, w + 0.6, d + 0.6)
+    s.add(fbox(w, 3.4, d, facadeOf(f), 0, 0, 0))
+    s.add(pbox(w + 0.3, 0.25, d + 0.3, TRIM, 0, 3.4, 0))
+    s.add(hipRoof(w + 1, d + 1, 2.1, plainMat(roof, 0.7), 0, 3.65, 0))
+    s.add(pbox(1.1, 2.1, 0.12, plainMat(0x7a4a2e, 0.6), 0, 0, d / 2 + 0.04, false), pbox(1.8, 0.12, 0.9, plainMat(0xd8d2c6), 0, 0, d / 2 + 0.45, false))
+    s.add(pbox(0.6, 1.6, 0.6, plainMat(0xb07a5a, 0.8), w * 0.28, 4.2, -d * 0.15))
+    return place(s, x, z, face, w + 1, d + 1)
   }
 
   const villa = (x: number, z: number, face: Face) => {
     const s = new THREE.Group()
-    const vf = facade('villa')
-    s.add(fbox(9, 3.4, 6, vf, 0, 0, 0), box(9.6, 0.35, 6.6, 0xf4efe6, 0, 3.4, 0))
-    s.add(fbox(6, 3, 5, vf, -1.2, 3.75, -0.3), box(6.6, 0.35, 5.6, 0x3a3a50, -1.2, 6.75, -0.3))
-    s.add(box(2.4, 3, 0.2, DECK, 1.6, 3.75, 2.25, { shadow: false }))
-    s.add(box(1.3, 2.2, 0.12, 0x3a3a50, 2.5, 0, 3.02, { shadow: false }))
-    s.add(box(3, 0.9, 0.12, 0x9fd8ec, 2.4, 3.9, 2.0, { shadow: false })) // terrace glass rail
+    const vf = facadeOf('villa')
+    s.add(fbox(9, 3.4, 6, vf, 0, 0, 0), pbox(9.6, 0.35, 6.6, TRIM, 0, 3.4, 0))
+    s.add(fbox(6, 3, 5, vf, -1.2, 3.75, -0.3), pbox(6.6, 0.35, 5.6, plainMat(0x3a3a50, 0.5), -1.2, 6.75, -0.3))
+    s.add(pbox(2.4, 3, 0.2, plainMat(DECK, 0.7), 1.6, 3.75, 2.25, false))
+    s.add(pbox(1.3, 2.2, 0.12, DOORM, 2.5, 0, 3.02, false))
+    s.add(pbox(3, 0.9, 0.08, RAIL, 2.4, 3.9, 2.95, false)) // terrace glass rail
     return place(s, x, z, face, 9.6, 6.6)
   }
 
-  // ======================= terrain =======================
-  for (const L of LAND) {
-    const w = L.x1 - L.x0
-    const d = L.z1 - L.z0
-    const cx = (L.x0 + L.x1) / 2
-    const cz = (L.z0 + L.z1) / 2
-    flat(w, 2.2, d, SAND, cx, -2.2, cz) // top at 0
-    flat(w + 12, 1, d + 12, WET, cx, -1.95, cz) // shallow shelf, top -0.95
-    flat(w + 34, 1, d + 34, 0x3f9fb3, cx, -3.1, cz) // reef step, top -2.1
-    // foam: hidden inside the sand wherever another rect covers it, visible only on the coast
-    flat(w + 1.4, 0.12, 1.4, FOAM, cx, -0.5, L.z0)
-    flat(w + 1.4, 0.12, 1.4, FOAM, cx, -0.5, L.z1)
-    flat(1.4, 0.12, d + 1.4, FOAM, L.x0, -0.5, cz)
-    flat(1.4, 0.12, d + 1.4, FOAM, L.x1, -0.5, cz)
+  /** A gameplay building with its door on +z: facade, optional shop front, awning, sign, flat or hipped roof. */
+  const landmark = (o: { w: number; d: number; h: number; f: FacadeKind; roof: number; sign: string; signBg: string; shopfront?: boolean; hip?: boolean }) => {
+    const s = new THREE.Group()
+    s.add(fbox(o.w, o.h, o.d, facadeOf(o.f), 0, 0, 0))
+    if (o.shopfront) s.add(fbox(o.w - 0.8, 3, 0.12, facadeOf('store'), 0, 0, o.d / 2 + 0.06, false))
+    const rm = plainMat(o.roof, 0.6)
+    if (o.hip) {
+      s.add(pbox(o.w + 0.3, 0.25, o.d + 0.3, TRIM, 0, o.h, 0))
+      s.add(hipRoof(o.w + 1, o.d + 1, 2.3, rm, 0, o.h + 0.25, 0))
+    } else {
+      s.add(pbox(o.w + 0.4, 0.4, o.d + 0.4, rm, 0, o.h, 0))
+      s.add(pbox(o.w - 0.2, 0.04, o.d - 0.2, ROOFTOP, 0, o.h + 0.4, 0, false))
+    }
+    s.add(pbox(1.8, 2.6, 0.14, DOORM, 0, 0, o.d / 2 + 0.08, false))
+    s.add(pbox(2.4, 0.2, 0.22, TRIM, 0, 2.6, o.d / 2 + 0.1, false))
+    s.add(pbox(Math.min(o.w - 0.4, 3.6), 0.14, 1.1, rm, 0, 2.95, o.d / 2 + 0.55, false))
+    s.add(signBoard(o.sign, o.signBg, Math.min(o.w - 0.6, o.sign.length * 0.75 + 1.6), 0.95, 0, Math.min(o.h - 1.05, 3.3), o.d / 2 + 0.14))
+    return s
   }
-  {
-    const bed = new THREE.Mesh(new THREE.PlaneGeometry(1400, 1400), mat(DEEP))
-    bed.rotation.x = -Math.PI / 2
-    bed.position.y = -4
-    add(bed)
-  }
+
+  // ======================= terrain & sea =======================
+  add(terrainMesh())
 
   // ======================= roads =======================
   for (const z of ST) {
     const half = Math.abs(z) === 58 ? 95.5 : 92
-    flat(half * 2, Y_ROAD, RH * 2, ROAD, 0, 0, z)
+    add(slab('asphalt', half * 2, Y_ROAD, RH * 2, 0, 0, z))
   }
   for (const x of AV) {
     const len = Math.abs(x) === 92 ? 123 : 116
-    flat(RH * 2, Y_ROAD, len, ROAD, x, 0, 0)
+    add(slab('asphalt', RH * 2, Y_ROAD, len, x, 0, 0))
   }
   const mark = (w: number, d: number, x: number, z: number, c = WHITE) => flat(w, 0.03, d, c, x, Y_ROAD, z)
   for (const z of ST)
@@ -366,6 +415,8 @@ export function buildCityWorld(centreUnlocked: boolean): CityWorld {
         mark(0.16, b - a, x + 0.22, (a + b) / 2, YELLOW)
       } else for (let z = a; z + 2 <= b; z += 4.5) mark(0.2, 2, x, z + 1)
     }
+  // edge lines along every road
+  for (const z of ST) mark(Math.abs(z) === 58 ? 189 : 182, 0.12, 0, z - RH + 0.3), mark(Math.abs(z) === 58 ? 189 : 182, 0.12, 0, z + RH - 0.3)
   // crosswalks on every arm of every junction
   for (const A of AV)
     for (const Z of ST) {
@@ -382,24 +433,26 @@ export function buildCityWorld(centreUnlocked: boolean): CityWorld {
     }
 
   // ======================= sidewalks & block grounds =======================
-  const GROUNDS = [
-    [PAVE, PAVE, PAVE, PAVE],
-    [GRASS, PLAZA, PLAZA, PAVE],
-    [GRASS, PAVE, PAVE, PAVE],
+  const GROUNDS: ('paver' | 'grass' | 'plaza')[][] = [
+    ['paver', 'paver', 'paver', 'paver'],
+    ['grass', 'plaza', 'plaza', 'paver'],
+    ['grass', 'paver', 'paver', 'paver'],
   ]
   BX.forEach(([x0, x1], i) =>
     BZ.forEach(([z0, z1], j) => {
       const cx = (x0 + x1) / 2
       const cz = (z0 + z1) / 2
-      flat(x1 - x0, Y_G, z1 - z0, GROUNDS[j][i], cx, 0, cz)
-      const o = { shadow: false }
-      add(box(x1 - x0 + 5, Y_G, 2.5, WALK, cx, 0, z0 - 1.25, o), box(x1 - x0 + 5, Y_G, 2.5, WALK, cx, 0, z1 + 1.25, o))
-      add(box(2.5, Y_G, z1 - z0, WALK, x0 - 1.25, 0, cz, o), box(2.5, Y_G, z1 - z0, WALK, x1 + 1.25, 0, cz, o))
+      add(slab(GROUNDS[j][i], x1 - x0, Y_G, z1 - z0, cx, 0, cz))
+      add(slab('paver', x1 - x0 + 5, Y_G, 2.5, cx, 0, z0 - 1.25), slab('paver', x1 - x0 + 5, Y_G, 2.5, cx, 0, z1 + 1.25))
+      add(slab('paver', 2.5, Y_G, z1 - z0, x0 - 1.25, 0, cz), slab('paver', 2.5, Y_G, z1 - z0, x1 + 1.25, 0, cz))
+      // white kerb stones along the road edge
+      for (const zz of [z0 - 2.55, z1 + 2.55]) flat(x1 - x0 + 5.1, Y_G + 0.02, 0.18, 0xe9e6df, cx, 0, zz)
+      for (const xx of [x0 - 2.55, x1 + 2.55]) flat(0.18, Y_G + 0.02, z1 - z0, 0xe9e6df, xx, 0, cz)
     }),
   )
   // outer ring sidewalks; the south one is a wide waterfront promenade
-  add(box(196, Y_G, 2.5, WALK, 0, 0, -62.75, { shadow: false }), box(196, Y_G, 5, PROM, 0, 0, 64, { shadow: false }))
-  add(box(2.5, Y_G, 123, WALK, -96.75, 0, 0, { shadow: false }), box(2.5, Y_G, 123, WALK, 96.75, 0, 0, { shadow: false }))
+  add(slab('paver', 196, Y_G, 2.5, 0, 0, -62.75), slab('promenade', 196, Y_G, 5, 0, 0, 64))
+  add(slab('paver', 2.5, Y_G, 123, -96.75, 0, 0), slab('paver', 2.5, Y_G, 123, 96.75, 0, 0))
 
   // ======================= gameplay lots =======================
   const lot = (id: Place, label: string, door: { x: number; z: number }, lx: number, ly: number, lz: number, back = 1.8, w = 2, h = 2.8) => {
@@ -414,19 +467,24 @@ export function buildCityWorld(centreUnlocked: boolean): CityWorld {
 
   // ---- C0R1: home street (lawns) ----
   {
-    const home = building({ w: 7, d: 6, h: 5.2, wall: '#f7e3c3', roof: '#e2483d', sign: 'Home', signBg: '#e2483d', seed: 2 })
+    const home = landmark({ w: 7, d: 6, h: 5.2, f: 'cream', roof: TERRACOTTA[0], sign: 'Home', signBg: '#e2483d', hip: true })
     const door = place(home, -75, 6, 'S', 7, 6) // door (-75, 10.8)
-    lot('home', 'Home', door, -75, Y_G + 7.6, 6)
-    flat(2, 0.13, 5, 0xd9cfbd, -75, 0, 11.5) // front path
-    flat(4, 0.13, 9, 0xb8b4a8, -67, 0, 9.5) // driveway
+    lot('home', 'Home', door, -75, Y_G + 8.6, 6)
+    add(slab('paver', 2, 0.13, 5, -75, 0, 11.5)) // front path
+    add(slab('lot', 4, 0.13, 9, -67, 0, 9.5)) // driveway
     keep(-75, 15)
     keep(-67, 9.5)
     keep(-67, 15)
-    house(-59, 6, 'S', 7, 6, 'sky', ROOFS[2])
-    house(-78, -7, 'N', 7, 6, 'peach', ROOFS[1])
-    house(-61, -7, 'N', 7, 6, 'mint', ROOFS[2])
-    tree(-84, 1)
-    tree(-53.5, 0)
+    house(-59, 6, 'S', 7, 6, 'sky', TERRACOTTA[1])
+    house(-78, -7, 'N', 7, 6, 'orange', TERRACOTTA[2])
+    house(-61, -7, 'N', 7, 6, 'mint', TERRACOTTA[3])
+    // picket fences along the front lawns
+    for (const [x0, x1] of [[-85.5, -78.5], [-71.5, -69.5], [-63, -55]] as const) {
+      add(pbox(x1 - x0, 0.7, 0.1, TRIM, (x0 + x1) / 2, Y_G, 12.9, false))
+      solid(x0, x1, 12.75, 13.05)
+    }
+    roundTree(-84, 1)
+    roundTree(-53.5, 0)
     tree(-69.5, -1)
     tree(-84, 12)
     add(bench(-69.5, -4, true))
@@ -434,49 +492,59 @@ export function buildCityWorld(centreUnlocked: boolean): CityWorld {
     for (const [x, z] of [[-83.5, -12], [-55, -12.5], [-55, 12]] as const) add(planter(x, z)), solidC(x, z, 1.8, 1.8, 0)
   }
 
-  // ---- C1R1: leaderboard plaza ----
+  // ---- C1R1: leaderboard plaza with the fountain ----
   {
     const bx = -23
     const bz = -5
-    add(box(1, 4.2, 1, INK, bx - 7, Y_G, bz), box(1, 4.2, 1, INK, bx + 7, Y_G, bz))
-    add(box(16, 6.4, 0.6, INK, bx, Y_G + 4.2, bz))
-    add(box(15.2, 5.6, 0.1, WHITE, bx, Y_G + 4.6, bz + 0.36, { material: mat(0xffffff, { map: ranksBoard() }), shadow: false }))
-    add(box(16.6, 0.4, 0.9, YELLOW, bx, Y_G + 10.6, bz))
-    for (const dx of [-5, 0, 5]) add(box(0.6, 0.4, 0.6, 0xfff3c4, bx + dx, Y_G + 11, bz + 0.2, { material: mat(0xfff3c4, { emissive: 0x6b5a2a }), shadow: false }))
+    const dark = plainMat(0x22253a, 0.5, 0.4)
+    add(pbox(1, 4.2, 1, dark, bx - 7, Y_G, bz), pbox(1, 4.2, 1, dark, bx + 7, Y_G, bz))
+    add(pbox(16, 6.4, 0.6, dark, bx, Y_G + 4.2, bz))
+    const ranksMat = glowsAtNight(new THREE.MeshStandardMaterial({ map: ranksBoard(), emissiveMap: ranksBoard(), emissive: 0xffffff, roughness: 0.5 }), 0.9, 0.08)
+    add(pbox(15.2, 5.6, 0.1, ranksMat, bx, Y_G + 4.6, bz + 0.36, false))
+    add(pbox(16.6, 0.4, 0.9, plainMat(YELLOW, 0.5), bx, Y_G + 10.6, bz))
+    for (const dx of [-5, 0, 5]) add(pbox(0.6, 0.4, 0.6, glowMat(0xfff3c4, 4, 0.5), bx + dx, Y_G + 11, bz + 0.2, false))
     solid(bx - 8.2, bx + 8.2, bz - 0.6, bz + 0.6)
     // winners' podium behind the board
-    add(box(3, 1.6, 3, GOLD, bx, Y_G, bz - 5), box(3, 1.1, 3, 0xc9d2dc, bx - 3.2, Y_G, bz - 5), box(3, 0.8, 3, 0xd08a4a, bx + 3.2, Y_G, bz - 5))
+    add(pbox(3, 1.6, 3, plainMat(GOLD, 0.3, 0.8), bx, Y_G, bz - 5), pbox(3, 1.1, 3, plainMat(0xc9d2dc, 0.3, 0.8), bx - 3.2, Y_G, bz - 5), pbox(3, 0.8, 3, plainMat(0xd08a4a, 0.3, 0.8), bx + 3.2, Y_G, bz - 5))
     solid(bx - 4.9, bx + 4.9, bz - 6.7, bz - 3.3)
     lot('leaderboard', 'Leaderboard', { x: bx, z: bz + 3.6 }, bx, Y_G + 12.4, bz, 3.2, 15.4, 6.6)
     keep(bx, 2)
     keep(bx, 10)
-    // fountain
-    add(box(5, 0.7, 5, STONE, -33, Y_G, 7), box(4.2, 0.1, 4.2, POOL, -33, Y_G + 0.62, 7, { outline: false, shadow: false }))
-    add(box(0.8, 2.2, 0.8, STONE, -33, Y_G, 7), box(2, 0.3, 2, STONE, -33, Y_G + 2.2, 7), box(0.4, 0.8, 0.4, POOL, -33, Y_G + 2.5, 7, { shadow: false }))
+    // round fountain: stone basin, water, two tiers (the spray is animated below)
+    const stone = plainMat(STONE, 0.8)
+    const water = plainMat(0x4fd0e0, 0.04, 0.1)
+    add(cyl(2.5, 2.6, 0.7, stone, -33, Y_G, 7, 28), cyl(2.2, 2.2, 0.08, water, -33, Y_G + 0.6, 7, 28, false))
+    add(cyl(0.45, 0.6, 2.0, stone, -33, Y_G, 7, 12), cyl(1.3, 0.5, 0.35, stone, -33, Y_G + 2.0, 7, 16), cyl(1.1, 1.1, 0.06, water, -33, Y_G + 2.3, 7, 16, false))
+    add(cyl(0.18, 0.28, 0.8, stone, -33, Y_G + 2.3, 7, 8))
     solidC(-33, 7, 5, 5)
     shop(-12, 7, 'S', 5, 4, 4.5, 'coral', ROOFS[3], 'Bets', '#1d1b3a', 0xffd166)
     for (const [x, z] of [[-38, -12], [-8, -12], [-38, 12], [-8, 12]] as const) add(planter(x, z)), solidC(x, z, 1.8, 1.8, 0)
     add(flag(-37, -3, 0xff6b57), flag(-9, -3, 0x1aa0b8), flag(-37, 2, 0xffd166), flag(-9, 2, 0x7b61ff))
     for (const [x, z] of [[-37, -3], [-9, -3], [-37, 2], [-9, 2]]) solidC(x, z, 0.2, 0.2, 0.1)
     for (const x of [-30, -16]) add(bench(x, 4, true)), solidC(x, 4, 2.2, 0.7)
-    tree(-38, -8)
-    tree(-8, -8)
+    for (const x of [-27.5, -36.5]) add(bench(x, 10.5, true)), solidC(x, 10.5, 2.2, 0.7)
+    roundTree(-38, -8)
+    roundTree(-8, -8)
+    roundTree(-37.5, 7)
+    roundTree(-28.5, 12)
   }
 
   // ---- C2R1: the exclusive city centre (fenced, gated) ----
   {
+    const stone = plainMat(STONE, 0.8)
+    const gold = plainMat(GOLD, 0.3, 0.85)
+    const iron = plainMat(0x1d1b2a, 0.4, 0.6)
     const fence = (x0: number, z0: number, x1: number, z1: number) => {
       const alongX = z0 === z1
       const len = Math.abs(x1 - x0) + Math.abs(z1 - z0)
       const cx = (x0 + x1) / 2
       const cz = (z0 + z1) / 2
-      add(box(alongX ? len : 0.4, 0.7, alongX ? 0.4 : len, STONE, cx, Y_G, cz))
-      add(box(alongX ? len : 0.16, 0.16, alongX ? 0.16 : len, GOLD, cx, Y_G + 2.4, cz, { shadow: false }))
+      add(pbox(alongX ? len : 0.4, 0.7, alongX ? 0.4 : len, stone, cx, Y_G, cz))
+      add(pbox(alongX ? len : 0.16, 0.16, alongX ? 0.16 : len, gold, cx, Y_G + 2.4, cz, false))
       const posts = Math.max(1, Math.round(len / 2.4))
-      for (let k = 0; k <= posts; k++) add(box(0.32, 2.7, 0.32, INK, x0 + ((x1 - x0) * k) / posts, Y_G, z0 + ((z1 - z0) * k) / posts))
+      for (let k = 0; k <= posts; k++) add(pbox(0.32, 2.7, 0.32, iron, x0 + ((x1 - x0) * k) / posts, Y_G, z0 + ((z1 - z0) * k) / posts))
       const bars = Math.round(len / 0.6)
-      for (let k = 1; k < bars; k++)
-        add(box(0.08, 1.7, 0.08, INK, x0 + ((x1 - x0) * k) / bars, Y_G + 0.7, z0 + ((z1 - z0) * k) / bars, { outline: false, shadow: false }))
+      for (let k = 1; k < bars; k++) add(pbox(0.08, 1.7, 0.08, iron, x0 + ((x1 - x0) * k) / bars, Y_G + 0.7, z0 + ((z1 - z0) * k) / bars, false))
       solid(Math.min(x0, x1) - 0.3, Math.max(x0, x1) + 0.3, Math.min(z0, z1) - 0.3, Math.max(z0, z1) + 0.3)
     }
     fence(6.5, -13.5, 39.5, -13.5)
@@ -484,48 +552,50 @@ export function buildCityWorld(centreUnlocked: boolean): CityWorld {
     fence(39.5, -13.5, 39.5, 13.5)
     fence(6.5, 13.5, 19.5, 13.5)
     fence(26.5, 13.5, 39.5, 13.5)
-    const lightCol = centreUnlocked ? GREEN : RED
-    const lightMat = mat(lightCol, { emissive: centreUnlocked ? 0x0f6a34 : 0x8a1010 })
+    const lightMat = glowMat(centreUnlocked ? GREEN : RED, 4, 1.4)
     for (const x of [19.5, 26.5]) {
-      add(box(1.3, 4.4, 1.3, STONE, x, Y_G, 13.5), box(0.7, 0.7, 0.7, lightCol, x, Y_G + 4.4, 13.5, { material: lightMat, shadow: false }))
+      add(pbox(1.3, 4.4, 1.3, stone, x, Y_G, 13.5), pbox(0.7, 0.7, 0.7, lightMat, x, Y_G + 4.4, 13.5, false))
       solidC(x, 13.5, 1.3, 1.3)
     }
-    add(box(8.4, 0.9, 1.0, INK, 23, Y_G + 5.1, 13.5))
-    add(sign('City Centre', '#1d1b3a', 6.8, 0.8, 23, Y_G + 5.15, 14.08, '#ffd166'))
+    add(pbox(8.4, 0.9, 1.0, iron, 23, Y_G + 5.1, 13.5))
+    add(signBoard('City Centre', '#1d1b3a', 6.8, 0.8, 23, Y_G + 5.15, 14.08, '#ffd166'))
     if (centreUnlocked) {
       // leaves swung inward, green
-      add(box(0.2, 2.4, 2.8, GREEN, 20.4, Y_G + 0.1, 12.0), box(0.2, 2.4, 2.8, GREEN, 25.6, Y_G + 0.1, 12.0))
+      add(pbox(0.2, 2.4, 2.8, plainMat(GREEN, 0.5), 20.4, Y_G + 0.1, 12.0), pbox(0.2, 2.4, 2.8, plainMat(GREEN, 0.5), 25.6, Y_G + 0.1, 12.0))
     } else {
-      add(box(2.85, 2.4, 0.22, RED, 21.6, Y_G + 0.1, 13.5), box(2.85, 2.4, 0.22, RED, 24.4, Y_G + 0.1, 13.5))
-      add(box(5.6, 0.25, 0.3, WHITE, 23, Y_G + 1.3, 13.5, { shadow: false }))
+      add(pbox(2.85, 2.4, 0.22, plainMat(RED, 0.5), 21.6, Y_G + 0.1, 13.5), pbox(2.85, 2.4, 0.22, plainMat(RED, 0.5), 24.4, Y_G + 0.1, 13.5))
+      add(pbox(5.6, 0.25, 0.3, plainMat(WHITE, 0.5), 23, Y_G + 1.3, 13.5, false))
       solid(19.5, 26.5, 13.0, 14.0) // locked gate blocks the gap
     }
     lot('centre', 'City Centre', { x: 23, z: 15.3 }, 23, Y_G + 7.8, 13.5, 1.6, 5.8, 3.4)
     keep(23, 17)
     // the tallest towers on the island
-    tower(13, -7, 8, 8, 40, 'glassDark', { set: 0.72, crown: GOLD, spire: true })
-    tower(32, -6, 10, 10, 36, 'glassGold', { set: 0.6, crown: INK, heli: true })
+    tower(13, -7, 8, 8, 40, 'glassDark', { set: 0.72, crown: GOLD, spire: true, led: 0xffd98a })
+    tower(32, -6, 10, 10, 36, 'glassGold', { set: 0.6, crown: 0x2a2f3a, heli: true, led: 0xffd98a })
     tower(32, 7, 8, 6, 30, 'glassBlue', { crown: GOLD })
     tower(12, 6, 7, 7, 32, 'glassTeal', { set: 0.7, crown: GOLD, spire: true })
     // golden statue
-    add(box(3, 1.2, 3, STONE, 23, Y_G, 1), box(1, 1.6, 0.6, GOLD, 23, Y_G + 1.2, 1), box(0.7, 0.7, 0.7, GOLD, 23, Y_G + 2.8, 1))
-    add(box(0.3, 1.3, 0.3, GOLD, 23.6, Y_G + 2.4, 1), box(0.9, 0.9, 0.2, YELLOW, 23.6, Y_G + 3.7, 1))
+    add(pbox(3, 1.2, 3, stone, 23, Y_G, 1), pbox(1, 1.6, 0.6, gold, 23, Y_G + 1.2, 1), pbox(0.7, 0.7, 0.7, gold, 23, Y_G + 2.8, 1))
+    add(pbox(0.3, 1.3, 0.3, gold, 23.6, Y_G + 2.4, 1), pbox(0.9, 0.9, 0.2, gold, 23.6, Y_G + 3.7, 1))
     solidC(23, 1, 3, 3)
     for (const [x, z] of [[19, 10], [27, 10], [21, -8], [25, -8]] as const) add(planter(x, z)), solidC(x, z, 1.8, 1.8, 0)
   }
 
-  // ---- C3R1: hotel + parking lot ----
+  // ---- C3R1: Neon Strip resort hotel + parking lot ----
   {
-    add(fbox(11, 26, 22, facade('teal'), 79, Y_G, 0))
-    add(box(11.4, 0.5, 22.4, ROOFS[3], 79, Y_G + 26, 0), box(6, 2, 10, ROOFS[3], 79, Y_G + 26.5, 2))
-    add(box(5, 0.3, 4, POOL, 79, Y_G + 26.5, -7, { shadow: false }))
+    add(fbox(11, 26, 22, facadeOf('glassSky'), 79, Y_G, 0))
+    add(pbox(11.4, 0.5, 22.4, plainMat(0x2a2f3a, 0.4, 0.5), 79, Y_G + 26, 0), pbox(6, 2, 10, plainMat(0x2a2f3a, 0.4, 0.5), 79, Y_G + 26.5, 2))
+    add(pbox(11.5, 0.12, 22.5, glowMat(NEON_PINK, 3.5, 0.6), 79, Y_G + 26.3, 0, false))
+    add(pbox(5, 0.3, 4, plainMat(POOL, 0.05, 0.1), 79, Y_G + 26.5, -7, false))
+    // vertical neon bars on the street face
+    for (const z of [-10.6, 10.6]) add(pbox(0.25, 22, 0.25, glowMat(NEON_CYAN, 3.5, 0.6), 73.4, Y_G + 2, z, false))
     solidC(79, 0, 11.4, 22.4, 0)
-    add(fbox(3, 4.5, 12, facade('store'), 72, Y_G, 0), box(3.4, 0.35, 12.4, WHITE, 72, Y_G + 4.5, 0))
+    add(fbox(3, 4.5, 12, facadeOf('store'), 72, Y_G, 0), pbox(3.4, 0.35, 12.4, TRIM, 72, Y_G + 4.5, 0))
     solidC(72, 0, 3, 12)
-    add(box(4, 0.35, 8, WHITE, 68.5, Y_G + 4.2, 0))
+    add(pbox(4, 0.35, 8, TRIM, 68.5, Y_G + 4.2, 0), pbox(4.05, 0.1, 8.05, glowMat(NEON_PINK, 3, 0.5), 68.5, Y_G + 4.3, 0, false))
     roofSign('Hotel', '#1aa0b8', '#ffffff', 79, Y_G + 28.5, 2, 8, 2.2, -Math.PI / 2)
     // lot
-    flat(15, 0.13, 27, LOTC, 60.5, 0, 0)
+    add(slab('lot', 15, 0.13, 27, 60.5, 0, 0))
     for (const rx of [56.5, 64.8]) for (let zb = -12.25; zb <= 12.3; zb += 3.5) flat(3.6, 0.03, 0.12, WHITE, rx, 0.13, zb) // on top of the 0.13 lot patch
     keep(56.5, 3.5)
     keep(64.8, -10.5)
@@ -537,23 +607,36 @@ export function buildCityWorld(centreUnlocked: boolean): CityWorld {
     staticCar('coupe', 64.8, 10.5, -Math.PI / 2, 0.13)
     tree(85, -12.5)
     tree(85, 12.5)
+    // NEON STRIP gantry over the street into the east blocks
+    const iron = plainMat(0x22253a, 0.4, 0.6)
+    for (const z of [15.4, 24.6]) add(pbox(0.5, 6.4, 0.5, iron, 69, Y_G, z)), solidC(69, z, 0.5, 0.5, 0.1), keep(69, z)
+    add(pbox(0.6, 0.6, 9.8, iron, 69, Y_G + 6.4, 20))
+    const neon = signBoard('Neon Strip', '#140c2a', 7.4, 1.5, 0, 0, 0, '#ff5fc0')
+    neon.position.set(69, Y_G + 7.0 + 0.75, 20)
+    neon.rotation.y = -Math.PI / 2
+    add(neon)
+    const neon2 = neon.clone()
+    neon2.rotation.y = Math.PI / 2
+    add(neon2)
+    add(pbox(0.1, 0.1, 7.8, glowMat(NEON_CYAN, 4, 1), 68.6, Y_G + 8.75, 20, false), pbox(0.1, 0.1, 7.8, glowMat(NEON_CYAN, 4, 1), 69.4, Y_G + 8.75, 20, false))
   }
 
-  // ---- C0R0 / C1R0: apartments, cafe and pizza on the south side ----
+  // ---- C0R0 / C1R0: apartments, the arena, mart and burger on the north side ----
   {
     const t1 = apt(-79, -39, 12, 18, 15, 'pink', ROOFS[0])
     roofSign('Yes or No?', '#ff6b57', '#ffffff', -79, t1, -33, 7, 2.4, 0)
     apt(-62, -45, 15, 10, 12, 'mint', ROOFS[2])
     const arena = shop(-62, -30, 'S', 12, 6, 4.5, 'pink', ROOFS[1], 'The Arena', '#9945ff', 0xff4fd8)
     lot('arena', 'The Arena', arena, -62, Y_G + 6, -30)
+    add(pbox(12.5, 0.12, 0.12, glowMat(0xc06bff, 3.5, 0.6), -62, Y_G + 4.75, -26.75, false))
     tree(-56, -37.5)
     tree(-67.5, -37.5)
     const t2 = apt(-32, -44, 12, 12, 18, 'cream', ROOFS[3])
     roofSign('BTC 100K?', '#1d1b3a', '#ffd166', -32, t2, -40, 8, 2.4, 0)
-    apt(-15, -44, 12, 12, 14, 'peach', ROOFS[1])
+    apt(-15, -44, 12, 12, 14, 'orange', ROOFS[1])
     const mart = shop(-31, -30, 'S', 12, 6, 4.5, 'mint', ROOFS[2], 'Corner Mart', '#2f8f5b', 0xffd166)
     lot('mart', 'Corner Mart', mart, -31, Y_G + 6, -30)
-    const wagie = shop(-15, -30, 'S', 12, 6, 4.5, 'butter', ROOFS[3], 'Wagie Burger', '#e2483d', 0xffc21a)
+    const wagie = shop(-15, -30, 'S', 12, 6, 4.5, 'yellow', ROOFS[3], 'Wagie Burger', '#e2483d', 0xffc21a)
     lot('burger', 'Wagie Burger', wagie, -15, Y_G + 6, -30)
   }
 
@@ -561,14 +644,14 @@ export function buildCityWorld(centreUnlocked: boolean): CityWorld {
   {
     tower(14, -44, 10, 10, 28, 'glassBlue', { set: 0.7, spire: true })
     tower(31, -45, 12, 9, 22, 'glassTeal', { crown: 0x17524c })
-    tower(14, -31, 9, 7, 14, 'concrete', { crown: ROOFS[2] })
-    tower(31, -32, 12, 8, 18, 'glassDark', { crown: GOLD })
-    const t = tower(61, -42, 10, 14, 26, 'glassGold', { set: 0.65, crown: 0x6b4f12 })
+    tower(14, -31, 9, 7, 14, 'glassSky', { crown: ROOFS[2] })
+    tower(31, -32, 12, 8, 18, 'glassDark', { crown: GOLD, led: 0xffd98a })
+    const t = tower(61, -42, 10, 14, 26, 'glassGold', { set: 0.65, crown: 0x6b4f12, led: 0xffd98a })
     roofSign('Betropolis', '#1d1b3a', '#ffd166', 61, t - 1.6, -37.6, 6.4, 1.6, 0) // front edge of the setback roof, clear of the crown block
-    tower(78, -45, 12, 10, 20, 'concrete', { podium: true, crown: ROOFS[3] })
+    tower(78, -45, 12, 10, 20, 'glassBlue', { podium: true, crown: ROOFS[3] })
     tower(78, -30.5, 12, 6, 12, 'glassTeal', { crown: ROOFS[3] })
     // sculpture plaza
-    add(box(2.4, 0.6, 2.4, STONE, 61, Y_G, -30), box(1.4, 1.4, 1.4, RED, 61, Y_G + 0.6, -30), box(1, 1, 1, YELLOW, 61.3, Y_G + 2, -30.2))
+    add(pbox(2.4, 0.6, 2.4, plainMat(STONE, 0.8), 61, Y_G, -30), pbox(1.4, 1.4, 1.4, plainMat(RED, 0.3, 0.6), 61, Y_G + 0.6, -30), pbox(1, 1, 1, plainMat(YELLOW, 0.3, 0.6), 61.3, Y_G + 2, -30.2))
     solidC(61, -30, 2.4, 2.4)
     for (const [x, z] of [[22.5, -38], [22.5, -48], [69, -32], [53.5, -27.5]] as const) add(planter(x, z)), solidC(x, z, 1.8, 1.8, 0)
   }
@@ -580,22 +663,22 @@ export function buildCityWorld(centreUnlocked: boolean): CityWorld {
     villa(-77, 46, 'S')
     villa(-61, 46, 'S')
     for (const x of [-77, -61]) {
-      flat(5.6, 0.13, 3.2, 0xf4efe6, x, 0, 38.2)
-      add(box(5, 0.16, 2.6, POOL, x, 0, 38.2, { outline: false, shadow: false }))
+      add(slab('paver', 5.6, 0.13, 3.2, x, 0, 38.2))
+      add(pbox(5, 0.16, 2.6, plainMat(POOL, 0.04, 0.1), x, 0, 38.2, false))
       solidC(x, 38.2, 5.6, 3.2, 0)
     }
-    flat(3, 0.13, 26, 0xb8b4a8, -69, 0, 39) // shared driveway
+    add(slab('lot', 3, 0.13, 26, -69, 0, 39)) // shared driveway
     keep(-69, 40)
     keep(-69, 25)
     tree(-84.5, 39)
     tree(-53.5, 39)
-    tree(-84.5, 28)
-    tree(-53.5, 50)
+    roundTree(-84.5, 28)
+    roundTree(-53.5, 50)
   }
 
   // ---- C1R2: shopping street (Threads) + apartments ----
   {
-    const threads = building({ w: 11, d: 9, h: 6, wall: '#ffd6e0', roof: '#b5338a', sign: 'Threads', signBg: '#b5338a', seed: 5 })
+    const threads = landmark({ w: 11, d: 9, h: 6, f: 'pink', roof: 0xb5338a, sign: 'Threads', signBg: '#b5338a', shopfront: true })
     const door = place(threads, -32, 32, 'N', 11, 9) // door (-32, 25.7)
     lot('clothing', 'Threads', door, -32, Y_G + 8.4, 32)
     shop(-21, 31.5, 'N', 8, 8, 5, 'teal', ROOFS[3], 'Surf', '#1aa0b8', 0xffd166)
@@ -610,26 +693,28 @@ export function buildCityWorld(centreUnlocked: boolean): CityWorld {
     const W = 14
     const D = 10
     const H = 6
-    s.add(box(W, 0.12, D, 0xf4f4f4, 0, 0, 0, { outline: false, shadow: false }))
-    s.add(box(W, H, 0.3, 0xe3eef5, 0, 0, -D / 2 + 0.15))
-    s.add(box(W - 0.1, H, D - 0.1, 0xbfe9f7, 0, 0, 0, { material: mat(0xbfe9f7, { opacity: 0.32 }), shadow: false }))
-    s.add(box(W + 0.8, 0.6, D + 0.8, 0x2d6cdf, 0, H, 0))
-    for (let k = 0; k <= 4; k++) s.add(box(0.24, H, 0.24, INK, -W / 2 + (k * W) / 4, 0, D / 2))
-    for (const sx of [-1, 1]) s.add(box(0.24, H, 0.24, INK, (sx * W) / 2, 0, -D / 2 + 0.3))
-    s.add(box(2.6, 0.24, 0.3, INK, 0, 2.6, D / 2), box(0.2, 2.6, 0.3, INK, -1.3, 0, D / 2), box(0.2, 2.6, 0.3, INK, 1.3, 0, D / 2))
-    s.add(box(9, 1.8, 0.4, INK, 0, H + 0.6, D / 2 - 0.2))
-    s.add(sign('Motors', '#2d6cdf', 8.4, 1.4, 0, H + 0.8, D / 2 + 0.06))
+    const frame = plainMat(0x22253a, 0.35, 0.6)
+    s.add(pbox(W, 0.12, D, plainMat(0xf4f4f4, 0.2), 0, 0, 0, false))
+    s.add(pbox(W, H, 0.3, plainMat(0xe3eef5, 0.6), 0, 0, -D / 2 + 0.15))
+    s.add(box(W - 0.1, H, D - 0.1, 0xbfe9f7, 0, 0, 0, { material: new THREE.MeshStandardMaterial({ color: 0xbfe9f7, transparent: true, opacity: 0.28, roughness: 0.04, metalness: 0.2, depthWrite: false }), shadow: false, outline: false }))
+    s.add(pbox(W + 0.8, 0.6, D + 0.8, plainMat(0x2d6cdf, 0.5), 0, H, 0))
+    s.add(pbox(W + 0.86, 0.1, D + 0.86, glowMat(0x8fd0ff, 3, 0.2), 0, H + 0.25, 0, false))
+    for (let k = 0; k <= 4; k++) s.add(pbox(0.24, H, 0.24, frame, -W / 2 + (k * W) / 4, 0, D / 2))
+    for (const sx of [-1, 1]) s.add(pbox(0.24, H, 0.24, frame, (sx * W) / 2, 0, -D / 2 + 0.3))
+    s.add(pbox(2.6, 0.24, 0.3, frame, 0, 2.6, D / 2), pbox(0.2, 2.6, 0.3, frame, -1.3, 0, D / 2), pbox(0.2, 2.6, 0.3, frame, 1.3, 0, D / 2))
+    s.add(pbox(9, 1.8, 0.4, frame, 0, H + 0.6, D / 2 - 0.2))
+    s.add(signBoard('Motors', '#2d6cdf', 8.4, 1.4, 0, H + 0.8, D / 2 + 0.06))
     const c1 = car('super')
     c1.position.set(-3, 0.12, 0)
     c1.rotation.y = 0.8
     const c2 = car('coupe')
     c2.position.set(3.2, 0.12, -1)
     c2.rotation.y = -0.7
-    s.add(c1, c2, box(4, 0.1, 4, 0xdedede, -3, 0.12, 0, { outline: false, shadow: false }))
+    s.add(c1, c2, pbox(4, 0.1, 4, plainMat(0xdedede, 0.3, 0.5), -3, 0.12, 0, false))
     const door = place(s, 15, 40, 'N', W, D, 1.6) // door (15, 33.4)
     lot('dealership', 'Motors', door, 15, Y_G + 9.6, 40, 1.6)
-    apt(15, 48.5, 13, 4.5, 8, 'concrete', ROOFS[2], -1)
-    flat(16, 0.13, 8, LOTC, 15, 0, 30.5)
+    apt(15, 48.5, 13, 4.5, 8, 'white', ROOFS[2], -1, false)
+    add(slab('lot', 16, 0.13, 8, 15, 0, 30.5))
     staticCar('suv', 19.5, 30, 0.5, 0.13)
     keep(10.5, 30)
     keep(12, 25)
@@ -638,67 +723,76 @@ export function buildCityWorld(centreUnlocked: boolean): CityWorld {
     solidC(7.5, 27, 0.2, 0.2, 0.1)
     solidC(22.5, 27, 0.2, 0.2, 0.1)
     // petrol station
-    flat(14, 0.13, 13, LOTC, 32.5, 0, 33)
-    add(box(13, 0.8, 9, RED, 32.5, Y_G + 4.5, 33), box(12.6, 0.2, 8.6, WHITE, 32.5, Y_G + 5.3, 33))
-    for (const [x, z] of [[27, 29.5], [38, 29.5], [27, 36.5], [38, 36.5]] as const) add(box(0.5, 4.5, 0.5, WHITE, x, Y_G, z)), solidC(x, z, 0.5, 0.5, 0.1)
+    add(slab('lot', 14, 0.13, 13, 32.5, 0, 33))
+    add(pbox(13, 0.8, 9, plainMat(RED, 0.5), 32.5, Y_G + 4.5, 33), pbox(12.6, 0.2, 8.6, glowMat(0xffffff, 2.2, 0.3), 32.5, Y_G + 4.3, 33, false))
+    for (const [x, z] of [[27, 29.5], [38, 29.5], [27, 36.5], [38, 36.5]] as const) add(pbox(0.5, 4.5, 0.5, TRIM, x, Y_G, z)), solidC(x, z, 0.5, 0.5, 0.1)
     for (const x of [29.5, 35.5]) add(fuelPump(x, 33)), solidC(x, 33, 1.0, 3.4, 0.1)
     keep(32.5, 33)
     keep(29, 25)
     keep(36, 25)
     shop(32.5, 46, 'N', 10, 6, 4.5, 'cream', RED, 'Fuel', '#e2483d', RED)
-    add(box(0.8, 6, 0.8, INK, 38.6, Y_G, 27.6), box(2.4, 1.8, 0.5, RED, 38.6, Y_G + 4.4, 27.6))
-    add(sign('Fuel', '#e2483d', 2.2, 1.1, 38.6, Y_G + 4.7, 27.9))
+    add(pbox(0.8, 6, 0.8, plainMat(0x22253a, 0.5, 0.5), 38.6, Y_G, 27.6), pbox(2.4, 1.8, 0.5, plainMat(RED, 0.5), 38.6, Y_G + 4.4, 27.6))
+    add(signBoard('Fuel', '#e2483d', 2.2, 1.1, 38.6, Y_G + 4.7, 27.9))
     solidC(38.6, 27.6, 0.8, 0.8)
   }
 
-  // ---- C3R2: The Dive + fish shop + apartments ----
+  // ---- C3R2: The Dive + fish shop + apartments (Neon Strip) ----
   {
-    const bar = building({ w: 10, d: 8, h: 4.5, wall: '#4a3b63', roof: '#ff9f43', sign: 'The Dive', signBg: '#ff9f43', seed: 13 })
+    const bar = landmark({ w: 10, d: 8, h: 4.5, f: 'plum', roof: 0xff9f43, sign: 'The Dive', signBg: '#ff9f43' })
     const door = place(bar, 62, 46, 'S', 10, 8) // door (62, 51.8)
     lot('bar', 'The Dive', door, 62, Y_G + 7, 46)
-    add(box(10.4, 0.25, 0.25, 0xff4fa3, 62, Y_G + 4.9, 50.2, { material: mat(0xff4fa3, { emissive: 0x99205f }), outline: false, shadow: false }))
+    add(pbox(10.4, 0.2, 0.2, glowMat(NEON_PINK, 4, 0.8), 62, Y_G + 4.95, 50.25, false))
+    for (const x of [56.9, 67.1]) add(pbox(0.16, 4.4, 0.16, glowMat(NEON_CYAN, 4, 0.8), x, Y_G + 0.1, 50.1, false))
     for (const z of [44, 47.5]) {
-      add(box(1, 0.8, 1, DECK, 54, Y_G, z), box(0.5, 0.5, 0.5, 0x3a3a50, 54, Y_G, z + 0.9, { shadow: false }))
+      add(pbox(1, 0.8, 1, plainMat(DECK, 0.7), 54, Y_G, z), pbox(0.5, 0.5, 0.5, plainMat(0x3a3a50, 0.6), 54, Y_G, z + 0.9, false))
       solidC(54, z, 1, 1)
     }
-    shop(78, 46, 'S', 9, 8, 5, 'butter', ROOFS[2], 'Fish', '#2d6cdf', 0xf4efe6)
+    shop(78, 46, 'S', 9, 8, 5, 'yellow', ROOFS[2], 'Fish', '#2d6cdf', 0xf4efe6)
     apt(62, 32, 14, 9, 13, 'coral', ROOFS[3], -1)
-    apt(79, 32, 10, 9, 10, 'butter', ROOFS[0], -1)
+    apt(79, 32, 10, 9, 10, 'teal', ROOFS[0], -1)
     keep(70.4, 40)
     keep(70.4, 53.4)
   }
 
   // ======================= beaches, promenade, marina, beach club =======================
   {
-    // promenade benches + lamps (sea side of the wide south sidewalk)
+    // promenade benches + lamps (sea side of the wide south sidewalk) and a white sea rail with gaps to the beach
     for (let x = -88; x <= 88; x += 16) {
       if (Math.abs(x - 64) < 5) continue
       add(bench(x, 65.6, true))
       solidC(x, 65.6, 2.2, 0.7)
-      if (x + 8 <= 88 && Math.abs(x + 8 - 64) > 4) {
-        add(streetLamp(x + 8, 65.8, 0, -1))
-        solidC(x + 8, 65.8, 0.42, 0.42, 0.1)
-      }
+      if (x + 8 <= 88 && Math.abs(x + 8 - 64) > 4) lamp(x + 8, 65.8, 0, -1)
+    }
+    for (let x0 = -96; x0 < 96; x0 += 16) {
+      const a = x0 + 2.2
+      const b = Math.min(96, x0 + 13.8)
+      if (b <= a || (a < 67 && b > 61)) continue
+      add(pbox(b - a, 0.12, 0.14, TRIM, (a + b) / 2, Y_G + 0.95, 66.35, false))
+      for (let px = a; px <= b + 0.01; px += (b - a) / Math.round((b - a) / 1.6)) add(pbox(0.14, 0.95, 0.14, TRIM, px, Y_G, 66.35, false))
+      solid(a, b, 66.2, 66.5)
     }
     // marina: boardwalk, piers, pilings, arch
-    flat(4, 0.1, 5.5, PROM, 64, 0, 69.25)
-    for (const D of DECKS) add(box(D.x1 - D.x0, 0.4, D.z1 - D.z0, DECK, (D.x0 + D.x1) / 2, Y_G - 0.4, (D.z0 + D.z1) / 2))
-    for (const px of PIER_X) for (const z of [80, 84.5, 89, 93.5]) for (const sx of [-1, 1]) add(box(0.45, 1.9, 0.45, PILE, px + sx * 1.75, -1.5, z, { shadow: false }))
-    for (const x of [61.4, 66.6]) add(box(0.5, 3.8, 0.5, DECK, x, Y_G, 72.6)), solidC(x, 72.6, 0.5, 0.5, 0.1)
-    add(box(5.8, 0.8, 0.5, DECK, 64, Y_G + 3.8, 72.6))
-    const ms = sign('Marina', '#1aa0b8', 4.4, 0.7, 0, 0, 0)
-    ms.position.set(64, Y_G + 3.85, 72.3)
+    add(slab('promenade', 4, 0.1, 5.5, 64, 0, 69.25))
+    for (const D of DECKS) add(slab('deck', D.x1 - D.x0, 0.4, D.z1 - D.z0, (D.x0 + D.x1) / 2, Y_G - 0.4, (D.z0 + D.z1) / 2, true))
+    const pile = plainMat(PILE, 0.85)
+    for (const px of PIER_X) for (const z of [80, 84.5, 89, 93.5]) for (const sx of [-1, 1]) add(cyl(0.22, 0.22, 2.1, pile, px + sx * 1.75, -1.6, z, 7, false))
+    for (const px of PIER_X) for (const z of [82, 91]) for (const sx of [-1, 1]) add(cyl(0.12, 0.14, 0.35, plainMat(0x30333d, 0.4, 0.6), px + sx * 1.3, Y_G, z, 8, false)) // bollards
+    for (const px of PIER_X) lamp(px - 1.2, 95, 1, 0)
+    for (const x of [61.4, 66.6]) add(pbox(0.5, 3.8, 0.5, plainMat(DECK, 0.7), x, Y_G, 72.6)), solidC(x, 72.6, 0.5, 0.5, 0.1)
+    add(pbox(5.8, 0.8, 0.5, plainMat(DECK, 0.7), 64, Y_G + 3.8, 72.6))
+    const ms = signBoard('Marina', '#1aa0b8', 4.4, 0.7, 0, 0, 0)
+    ms.position.set(64, Y_G + 3.85 + 0.35, 72.3)
     ms.rotation.y = Math.PI
     add(ms)
-    add(box(3, 2.6, 3, 0xf4efe6, 83.5, Y_G, 74.5), box(3.6, 0.4, 3.6, 0x1aa0b8, 83.5, Y_G + 2.6, 74.5))
+    add(fbox(3, 2.6, 3, facadeOf('white'), 83.5, Y_G, 74.5), pbox(3.6, 0.4, 3.6, plainMat(0x1aa0b8, 0.5), 83.5, Y_G + 2.6, 74.5))
     solidC(83.5, 74.5, 3, 3)
     // beach club on the west beach
-    add(box(9, 0.12, 22, DECK, -103.5, 0, 29))
-    add(box(6, 0.16, 5, POOL, -103.5, 0, 23, { shadow: false }))
+    add(slab('deck', 9, 0.12, 22, -103.5, 0, 29))
+    add(pbox(6, 0.16, 5, plainMat(POOL, 0.04, 0.1), -103.5, 0, 23, false))
     solidC(-103.5, 23, 6, 5, 0)
-    add(box(3.5, 2.6, 3, DECK, -105.5, 0.12, 35), box(4.6, 0.5, 4.2, 0xd9b45a, -105.5, 2.72, 35), box(3.2, 0.5, 2.8, 0xd9b45a, -105.5, 3.22, 35))
-    const cs = sign('Beach Club', '#ff6b57', 3.8, 0.7, 0, 0, 0)
-    cs.position.set(-103.68, 1.9, 35)
+    add(pbox(3.5, 2.6, 3, plainMat(DECK, 0.7), -105.5, 0.12, 35), hipRoof(4.6, 4.2, 1.4, plainMat(0xd9b45a, 0.9), -105.5, 2.72, 35))
+    const cs = signBoard('Beach Club', '#ff6b57', 3.8, 0.7, 0, 0, 0)
+    cs.position.set(-103.68, 1.9 + 0.35, 35)
     cs.rotation.y = Math.PI / 2
     add(cs)
     solidC(-105.5, 35, 3.5, 3)
@@ -709,10 +803,15 @@ export function buildCityWorld(centreUnlocked: boolean): CityWorld {
     add(flag(-99.6, 19, 0xff6b57), flag(-99.6, 39, 0x1aa0b8))
     solidC(-99.6, 19, 0.2, 0.2, 0.1)
     solidC(-99.6, 39, 0.2, 0.2, 0.1)
-    // lighthouse on the north-east point
-    add(box(4, 1, 4, STONE, 104, 0, -68), box(3, 4, 3, WHITE, 104, 1, -68), box(2.8, 3, 2.8, RED, 104, 5, -68), box(2.6, 3, 2.6, WHITE, 104, 8, -68))
-    add(box(2.2, 1.6, 2.2, 0xfff3c4, 104, 11, -68, { material: mat(0xfff3c4, { emissive: 0x8a7a3a }) }), box(3, 0.6, 3, RED, 104, 12.6, -68))
-    solidC(104, -68, 4, 4)
+    // lighthouse on the rocky east islet
+    {
+      const [lx, lz] = [ISLETS[2][0], ISLETS[2][1]]
+      const ly = groundHeight(lx, lz) - 0.3
+      const white = plainMat(WHITE, 0.5)
+      const red = plainMat(RED, 0.5)
+      add(cyl(2.4, 2.8, 1.2, plainMat(STONE, 0.9), lx, ly, lz, 10), cyl(1.5, 1.8, 4, white, lx, ly + 1.2, lz, 12), cyl(1.3, 1.5, 3, red, lx, ly + 5.2, lz, 12), cyl(1.15, 1.3, 3, white, lx, ly + 8.2, lz, 12))
+      add(cyl(1.0, 1.0, 1.5, glowMat(0xfff3c4, 6, 0.8), lx, ly + 11.2, lz, 10, false), cyl(0.2, 1.5, 1.1, red, lx, ly + 12.7, lz, 10))
+    }
     // lifeguards, volleyball
     for (const [x, z] of [[0, -69], [104, 20], [-30, 70.5]] as const) add(lifeguardTower(x, z)), solidC(x, z, 2.2, 2.2)
     add(box(0.2, 2.6, 0.2, WHITE, -44, 0, -69.5), box(0.2, 2.6, 0.2, WHITE, -36, 0, -69.5), box(8, 0.9, 0.06, WHITE, -40, 1.6, -69.5, { shadow: false }))
@@ -730,7 +829,7 @@ export function buildCityWorld(centreUnlocked: boolean): CityWorld {
       if (Math.abs(x + 30) < 5 && z > 60) continue
       if (x > 98 && Math.abs(z - 20) < 5) continue
       if (x < -98 && z > 14 && z < 44) continue // beach club
-      if (x > 98 && z < -58) continue
+      if (coast(x, z) > -3.5 || isHill(x, z)) continue
       add(umbrella(x, z, BRIGHT[Math.floor(r() * BRIGHT.length)]))
       solidC(x, z, 0.2, 0.2, 0.1)
       const side = r() < 0.5 ? -1 : 1
@@ -744,10 +843,8 @@ export function buildCityWorld(centreUnlocked: boolean): CityWorld {
     const near = (x: number, z: number) => clear.some((p) => Math.hypot(p.x - x, p.z - z) < 3.2)
     const prop = (x: number, z: number, ax: number, az: number, kind: 'lamp' | 'palm') => {
       if (near(x, z)) return
-      if (kind === 'lamp') {
-        add(streetLamp(x, z, ax, az))
-        solidC(x, z, 0.42, 0.42, 0.1)
-      } else tree(x, z)
+      if (kind === 'lamp') lamp(x, z, ax, az)
+      else tree(x, z)
     }
     for (const Z of ST)
       for (let i = 0; i < AV.length - 1; i++)
@@ -763,7 +860,7 @@ export function buildCityWorld(centreUnlocked: boolean): CityWorld {
           let k = 0
           for (let z = ST[j] + 9.5; z <= ST[j + 1] - 9.5; z += 7) prop(X + s * KERB, z, -s, 0, k++ % 2 ? 'palm' : 'lamp')
         }
-    // beach side of the ring road: a continuous line of palms
+    // beach side of the coastal road: a continuous line of palms, lamps in between
     for (let x = -90; x <= 90; x += 9) {
       prop(x, -58 - KERB, 0, 1, 'palm')
       if (Math.abs(x - 64) > 4) prop(x, 58 + KERB, 0, -1, 'palm')
@@ -772,6 +869,8 @@ export function buildCityWorld(centreUnlocked: boolean): CityWorld {
       prop(-92 - KERB, z, 1, 0, 'palm')
       prop(92 + KERB, z, -1, 0, 'palm')
     }
+    for (let x = -85.5; x <= 85.5; x += 18) prop(x, -58 - KERB, 0, 1, 'lamp')
+    for (let z = -49.5; z <= 49.5; z += 18) prop(-92 - KERB, z, 1, 0, 'lamp'), prop(92 + KERB, z, -1, 0, 'lamp')
     // traffic lights at the cross junctions
     for (const A of [-46, 0, 46])
       for (const Z of [-20, 20]) {
@@ -779,20 +878,85 @@ export function buildCityWorld(centreUnlocked: boolean): CityWorld {
         solidC(A + KERB, Z + KERB, 0.3, 0.3, 0.1)
         solidC(A - KERB, Z - KERB, 0.3, 0.3, 0.1)
       }
+    // litter bins beside the promenade benches
+    const bin = plainMat(0x2f6f5a, 0.5, 0.3)
+    for (let x = -86.6; x <= 90; x += 16) if (Math.abs(x - 64) > 6) add(cyl(0.28, 0.24, 0.85, bin, x, Y_G, 65.6, 8)), solidC(x, 65.6, 0.6, 0.6, 0)
+  }
+
+  // ======================= nature beyond the streets =======================
+  {
+    // beach palms in loose clumps and palms on the islets
+    const rr = rng(77)
+    for (let k = 0; k < 260; k++) {
+      const x = (rr() - 0.5) * 250
+      const z = (rr() - 0.5) * 180
+      const d = coast(x, z)
+      if (d > -3 || d < -16 || isHill(x, z)) continue
+      if (Math.abs(x) < 99 && Math.abs(z) < 67) continue // streets and sidewalks
+      if (x < -98 && z > 14 && z < 44) continue // beach club
+      if (x > 40 && x < 90 && z > 64) continue // marina
+      if (blockers.some((b) => x > b.x0 - 1.5 && x < b.x1 + 1.5 && z > b.z0 - 1.5 && z < b.z1 + 1.5)) continue
+      tree(x, z, 0)
+    }
+    for (const [ix, iz, ir] of ISLETS) {
+      if (ix === ISLETS[2][0]) continue
+      for (let k = 0; k < Math.round(ir / 2.5); k++) {
+        const a = rr() * Math.PI * 2
+        const rad = rr() * ir * 0.55
+        const x = ix + Math.cos(a) * rad
+        const z = iz + Math.sin(a) * rad
+        palmSpots.push({ x, z, y: groundHeight(x, z) - 0.2, rot: rr() * 6, s: 0.7 + rr() * 0.4 })
+      }
+    }
+    // forest on the hills (no shadows: they are far from the streets)
+    const forest: Spot[] = []
+    for (let x = -110; x <= 110; x += 4.2)
+      for (let z = -152; z <= -78; z += 4.2) {
+        const px = x + (rr() - 0.5) * 3.4
+        const pz = z + (rr() - 0.5) * 3.4
+        const h = hillHeight(px, pz)
+        if (h < 1.2 || h > 21 || coast(px, pz) > -1) continue
+        const slope = Math.abs(hillHeight(px + 1, pz) - h) + Math.abs(hillHeight(px, pz + 1) - h)
+        if (slope > 1.3 || rr() < 0.18) continue
+        forest.push({ x: px, z: pz, y: groundHeight(px, pz) - 0.6, rot: rr() * 6, s: 0.9 + rr() * 0.7 })
+      }
+    // coast rocks: around the hills' shore, the island corners, the islets and the marina breakwater
+    const stones: Spot[] = []
+    for (let k = 0; k < 2600 && stones.length < 170; k++) {
+      const x = (rr() - 0.5) * 380
+      const z = -175 + rr() * 320
+      const d = coast(x, z)
+      if (d < -0.8 || d > 2.2) continue
+      const north = z < -72
+      const corner = Math.abs(x) > 96 && Math.abs(z) > 54
+      const islet = ISLETS.some(([ix, iz, ir]) => Math.hypot(x - ix, z - iz) < ir + 4)
+      if (!(north || corner || islet) || rr() < 0.3) continue
+      const s = 0.8 + rr() * 1.6
+      stones.push({ x, z, y: -0.5, rot: rr() * 6, s })
+      if (d < 1) solidC(x, z, s * 1.6, s * 1.6, 0)
+    }
+    for (let k = 0; k < 28; k++) {
+      const t = k / 27
+      stones.push({ x: 36 + t * 62, z: 99 + Math.sin(t * Math.PI) * 6, y: -0.7, rot: rr() * 6, s: 1.3 + rr() * 0.8 })
+    }
+    for (let k = 0; k < 40; k++) {
+      const a = rr() * Math.PI * 2
+      const rad = rr() * 7
+      const x = 62 + Math.cos(a) * rad
+      const z = -122 + Math.sin(a) * rad
+      stones.push({ x, z, y: groundHeight(x, z) - 0.8, rot: rr() * 6, s: 1.5 + rr() * 2.2 })
+    }
+    add(roundTrees(forest, false, 0))
+    add(rocks(stones))
   }
 
   // ======================= bake everything static =======================
   collapseBaked(bakeStatic(g))
+  add(palms(palmSpots), roundTrees(treeSpots), lamps(lampSpots))
 
-  // ======================= dynamic: water, traffic, pedestrians, boats =======================
-  const waterTex = waterTexture()
-  const water = new THREE.Mesh(new THREE.PlaneGeometry(1400, 1400), new THREE.MeshLambertMaterial({ map: waterTex, transparent: true, opacity: 0.8 }))
-  water.rotation.x = -Math.PI / 2
-  water.position.y = -0.45
-  water.receiveShadow = true
-  water.userData.dynamic = true
-  water.name = 'water'
-  g.add(water)
+  // ======================= dynamic: sea, traffic, pedestrians, boats, fountain =======================
+  const { sea, uniforms: seaU } = seaMesh(waterNormals())
+  g.add(sea)
 
   const agents: Agent[] = []
   const ring: [number, number][] = [[-92, -58], [92, -58], [92, 58], [-92, 58]]
@@ -835,22 +999,47 @@ export function buildCityWorld(centreUnlocked: boolean): CityWorld {
   })
 
   const boats: { obj: THREE.Object3D; phase: number; y: number }[] = []
-  const boatSpots: [number, number, number, number, boolean][] = [
-    [56.5, 84, 0, 0xff6b57, true], [57.5, 92, Math.PI, 0xffffff, false], [70.5, 82, 0, 0x2d6cdf, true],
-    [71, 90.5, Math.PI, 0xffd166, true], [43, 87, 0.1, 0x1aa0b8, true], [85, 86, -0.1, 0xffffff, false],
+  const boatSpots: [number, number, number, number, boolean, number][] = [
+    [56.5, 84, 0, 0xff6b57, true, 1], [57.5, 92, Math.PI, 0xffffff, false, 1], [70.5, 82, 0, 0x2d6cdf, true, 1],
+    [71, 90.5, Math.PI, 0xffd166, true, 1], [43, 87, 0.1, 0x1aa0b8, true, 1], [85, 86, -0.1, 0xffffff, false, 1],
+    [84.5, 93, 0.05, 0xffffff, true, 1.6], [92, 84, -0.2, 0x1d3b5c, true, 1.3],
   ]
-  for (const [x, z, rot, col, cabin] of boatSpots) {
+  for (const [x, z, rot, col, cabin, s] of boatSpots) {
     const b = boat(col, cabin)
+    b.scale.setScalar(s)
     b.position.set(x, -0.75, z)
     b.rotation.y = rot
     b.userData.dynamic = true
     g.add(b)
     boats.push({ obj: b, phase: x * 0.37 + z, y: -0.75 })
   }
+  // two boats cruising around the island
+  const cruise = seaLoop(34)
+  for (let k = 0; k < 2; k++) {
+    const b = boat(k ? 0xffffff : 0xff6b57, true)
+    b.scale.setScalar(k ? 1.5 : 1.1)
+    b.position.y = -0.75
+    b.userData.dynamic = true
+    const a: Agent = { obj: b, path: cruise, s: (k / 2) * cruise.len, v: 6 + k, seg: 0 }
+    stepAgent(a, 0)
+    agents.push(a)
+    g.add(b)
+  }
+
+  // fountain spray: a soft water column and a ring of droplets that pulse
+  const sprayMat = new THREE.MeshStandardMaterial({ color: 0xe8fbff, transparent: true, opacity: 0.55, roughness: 0.1, emissive: 0x9fdcff, emissiveIntensity: 0.15, depthWrite: false })
+  const spray = new THREE.Group()
+  const jet = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.22, 1.8, 10, 1, true).translate(0, 0.9, 0), sprayMat)
+  const fall = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 0.5, 0.9, 16, 1, true).translate(0, -0.45, 0), sprayMat)
+  fall.position.y = 1.8
+  spray.add(jet, fall)
+  spray.position.set(-33, Y_G + 3.1, 7)
+  spray.userData.dynamic = true
+  g.add(spray)
 
   // ======================= contract =======================
-  const isLand = (x: number, z: number) =>
-    LAND.some((b) => x >= b.x0 && x <= b.x1 && z >= b.z0 && z <= b.z1) || DECKS.some((b) => x >= b.x0 && x <= b.x1 && z >= b.z0 && z <= b.z1)
+  const onDeck = (x: number, z: number) => DECKS.some((b) => x >= b.x0 && x <= b.x1 && z >= b.z0 && z <= b.z1)
+  const isLand = (x: number, z: number) => isGround(x, z) || onDeck(x, z)
 
   const parked: ParkedCar[] = [
     { carId: 'coupe', x: 2.6, z: -40, rotY: Math.PI }, // kerbside, central avenue (no traffic here)
@@ -863,11 +1052,21 @@ export function buildCityWorld(centreUnlocked: boolean): CityWorld {
     { carId: 'coupe', x: -69, z: 40, rotY: 0 }, // villa driveway
   ]
 
+  let nightLevel = 0
+  const setNight = (n: number) => {
+    nightLevel = n
+    applyNight(n)
+    seaU.uNight.value = n
+    sprayMat.emissiveIntensity = 0.15 + n * 0.5
+  }
+  setNight(0)
+
   return {
     group: g,
     lots,
     blockers,
     isLand,
+    isHill,
     spawn: { x: -75, z: 12.2, rotY: 0 },
     homeParking: { carId: 'scoot', x: -67, z: 9.5, rotY: 0 },
     parked,
@@ -879,9 +1078,14 @@ export function buildCityWorld(centreUnlocked: boolean): CityWorld {
       [[0, -58], [0, 58]],
       [[46, -58], [46, 58]],
     ],
-    size: { minX: -110, maxX: 110, minZ: -75, maxZ: 96 },
+    size: { minX: -124, maxX: 124, minZ: -152, maxZ: 97 },
+    setNight,
+    get night() {
+      return nightLevel
+    },
     update(dt: number, t: number) {
-      waterTex.offset.set((t * 0.012) % 1, (t * 0.03) % 1)
+      seaU.uTime.value = t
+      wind.uTime.value = t
       for (const a of agents) stepAgent(a, dt)
       for (const p of peds) {
         stepAgent(p.a, dt)
@@ -891,6 +1095,8 @@ export function buildCityWorld(centreUnlocked: boolean): CityWorld {
         b.obj.position.y = b.y + Math.sin(t * 1.3 + b.phase) * 0.06
         b.obj.rotation.z = Math.sin(t * 0.9 + b.phase) * 0.035
       }
+      jet.scale.set(1, 0.9 + Math.sin(t * 5.3) * 0.12, 1)
+      fall.scale.set(1 + Math.sin(t * 3.1) * 0.05, 1, 1 + Math.sin(t * 3.1) * 0.05)
     },
   }
 }
@@ -904,12 +1110,14 @@ export function cityStats(world: CityWorld) {
   let triangles = 0
   world.group.traverse((o) => {
     const m = o as THREE.Mesh
+    if (!o.visible) return
     if (m.isMesh) {
       meshes++
       const groups = Array.isArray(m.material) ? Math.max(m.geometry.groups.length, 1) : 1
       drawCalls += groups
       const n = m.geometry.index ? m.geometry.index.count : m.geometry.attributes.position.count
-      triangles += n / 3
+      const inst = (m as THREE.InstancedMesh).isInstancedMesh ? (m as THREE.InstancedMesh).count : 1
+      triangles += (n / 3) * inst
     } else if ((o as THREE.LineSegments).isLineSegments) {
       lines++
       drawCalls++

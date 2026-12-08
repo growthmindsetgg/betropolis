@@ -111,7 +111,7 @@ export function hdify(root: THREE.Object3D, renderer?: THREE.WebGLRenderer) {
 }
 
 // ---------- water ----------
-function waterNormals() {
+export function waterNormals() {
   const S = 256
   const c = document.createElement('canvas')
   c.width = c.height = S
