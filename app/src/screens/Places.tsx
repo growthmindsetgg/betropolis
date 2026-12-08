@@ -4,11 +4,16 @@ import { Avatar, CarSprite, HatIcon } from '../game/Avatar'
 import { CARS, CENTRE_RANK, Dispatch, HATS, maxChallengeSol, OUTFITS, Player, priceFor, RIVALS, TRAITS } from '../game/state'
 
 export function Shell({ title, onLeave, children }: { title: string; onLeave: () => void; children: React.ReactNode }) {
+  useEffect(() => {
+    const esc = (e: KeyboardEvent) => e.key === 'Escape' && onLeave()
+    window.addEventListener('keydown', esc)
+    return () => window.removeEventListener('keydown', esc)
+  }, [onLeave])
   return (
-    <div className="place">
+    <div className="place" role="dialog" aria-label={title}>
       <header className="place-head">
         <h2>{title}</h2>
-        <button className="btn" onClick={onLeave}>Back to the street</button>
+        <button className="btn" onClick={onLeave} autoFocus>Leave <kbd>Esc</kbd></button>
       </header>
       {children}
     </div>
@@ -117,6 +122,16 @@ export function Bar({ player, client, dispatch, onLeave }: { player: Player; cli
     window.addEventListener('btp-chain', refresh)
     return () => window.removeEventListener('btp-chain', refresh)
   }, [refresh])
+  // practice duels are called by a neutral referee: count the result when it lands
+  useEffect(() => {
+    const onDuel = (e: Event) => {
+      const won = (e as CustomEvent<{ won: boolean }>).detail.won
+      dispatch({ type: 'betResult', won })
+      setMsg({ text: won ? 'The referee called it for you. You took the pot!' : 'The referee called it for your rival. Better luck next round.', bad: !won })
+    }
+    window.addEventListener('btp-duel', onDuel)
+    return () => window.removeEventListener('btp-duel', onDuel)
+  }, [dispatch])
 
   const run = async (fn: () => Promise<string>) => {
     setBusy(true)

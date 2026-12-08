@@ -11,6 +11,7 @@ export interface Lot {
   label: string
   door: { x: number; z: number } // stand here and press E to enter
   labelPos: { x: number; y: number; z: number } // where the floating name tag sits
+  entrance: { x: number; z: number; rotY: number; w: number; h: number } // the doorway on the wall (rotY faces the street)
 }
 
 export interface ParkedCar {

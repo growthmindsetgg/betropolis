@@ -102,12 +102,17 @@ export default function App() {
 
       <main className="stage">
         {screen === 'room' && <Room player={player} dispatch={dispatch} openPC={() => setPc(true)} goOutside={() => setScreen('city')} />}
-        {screen === 'city' && <City player={player} centreUnlocked={unlocked} enter={enter} />}
-        {screen === 'clothing' && <Clothing player={player} dispatch={dispatch} onLeave={leave} />}
-        {screen === 'dealership' && <Dealership player={player} dispatch={dispatch} onLeave={leave} />}
-        {screen === 'bar' && <Bar player={player} client={client} dispatch={dispatch} onLeave={leave} />}
-        {screen === 'leaderboard' && <Leaderboard rows={rows} onLeave={leave} />}
-        {screen === 'centre' && <Centre player={player} unlocked={unlocked} rank={rank} onLeave={leave} />}
+        {/* the city stays alive (frozen and blurred) behind a place's panel, so walking out is instant */}
+        {screen !== 'room' && <City player={player} centreUnlocked={unlocked} enter={enter} active={screen === 'city'} />}
+        {screen !== 'room' && screen !== 'city' && (
+          <div className="place-layer">
+            {screen === 'clothing' && <Clothing player={player} dispatch={dispatch} onLeave={leave} />}
+            {screen === 'dealership' && <Dealership player={player} dispatch={dispatch} onLeave={leave} />}
+            {screen === 'bar' && <Bar player={player} client={client} dispatch={dispatch} onLeave={leave} />}
+            {screen === 'leaderboard' && <Leaderboard rows={rows} onLeave={leave} />}
+            {screen === 'centre' && <Centre player={player} unlocked={unlocked} rank={rank} onLeave={leave} />}
+          </div>
+        )}
       </main>
 
       {exchange && (

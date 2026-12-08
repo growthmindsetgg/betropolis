@@ -402,8 +402,13 @@ export function buildCityWorld(centreUnlocked: boolean): CityWorld {
   add(box(2.5, Y_G, 123, WALK, -96.75, 0, 0, { shadow: false }), box(2.5, Y_G, 123, WALK, 96.75, 0, 0, { shadow: false }))
 
   // ======================= gameplay lots =======================
-  const lot = (id: Place, label: string, door: { x: number; z: number }, lx: number, ly: number, lz: number) => {
-    lots.push({ id, label, door, labelPos: { x: lx, y: ly, z: lz } })
+  const lot = (id: Place, label: string, door: { x: number; z: number }, lx: number, ly: number, lz: number, back = 1.8, w = 2, h = 2.8) => {
+    // the doorway sits on the wall, `back` metres behind the spot where you stand to enter
+    const len = Math.hypot(door.x - lx, door.z - lz) || 1
+    const dx = (door.x - lx) / len
+    const dz = (door.z - lz) / len
+    const entrance = { x: door.x - dx * back, z: door.z - dz * back, rotY: Math.atan2(dx, dz), w, h }
+    lots.push({ id, label, door, labelPos: { x: lx, y: ly, z: lz }, entrance })
     keep(door.x, door.z)
   }
 
@@ -442,7 +447,7 @@ export function buildCityWorld(centreUnlocked: boolean): CityWorld {
     // winners' podium behind the board
     add(box(3, 1.6, 3, GOLD, bx, Y_G, bz - 5), box(3, 1.1, 3, 0xc9d2dc, bx - 3.2, Y_G, bz - 5), box(3, 0.8, 3, 0xd08a4a, bx + 3.2, Y_G, bz - 5))
     solid(bx - 4.9, bx + 4.9, bz - 6.7, bz - 3.3)
-    lot('leaderboard', 'Leaderboard', { x: bx, z: bz + 3.6 }, bx, Y_G + 12.4, bz)
+    lot('leaderboard', 'Leaderboard', { x: bx, z: bz + 3.6 }, bx, Y_G + 12.4, bz, 3.2, 15.4, 6.6)
     keep(bx, 2)
     keep(bx, 10)
     // fountain
@@ -495,7 +500,7 @@ export function buildCityWorld(centreUnlocked: boolean): CityWorld {
       add(box(5.6, 0.25, 0.3, WHITE, 23, Y_G + 1.3, 13.5, { shadow: false }))
       solid(19.5, 26.5, 13.0, 14.0) // locked gate blocks the gap
     }
-    lot('centre', 'City Centre', { x: 23, z: 15.3 }, 23, Y_G + 7.8, 13.5)
+    lot('centre', 'City Centre', { x: 23, z: 15.3 }, 23, Y_G + 7.8, 13.5, 1.6, 5.8, 3.4)
     keep(23, 17)
     // the tallest towers on the island
     tower(13, -7, 8, 8, 40, 'glassDark', { set: 0.72, crown: GOLD, spire: true })
@@ -619,7 +624,7 @@ export function buildCityWorld(centreUnlocked: boolean): CityWorld {
     c2.rotation.y = -0.7
     s.add(c1, c2, box(4, 0.1, 4, 0xdedede, -3, 0.12, 0, { outline: false, shadow: false }))
     const door = place(s, 15, 40, 'N', W, D, 1.6) // door (15, 33.4)
-    lot('dealership', 'Motors', door, 15, Y_G + 9.6, 40)
+    lot('dealership', 'Motors', door, 15, Y_G + 9.6, 40, 1.6)
     apt(15, 48.5, 13, 4.5, 8, 'concrete', ROOFS[2], -1)
     flat(16, 0.13, 8, LOTC, 15, 0, 30.5)
     staticCar('suv', 19.5, 30, 0.5, 0.13)

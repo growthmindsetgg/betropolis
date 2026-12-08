@@ -741,7 +741,7 @@ export function buildHouse(): HouseWorld {
   })
   // round dining table + 3 chairs + opal pendant
   const dtX = -1.8
-  const dtZ = 3.0
+  const dtZ = 2.6
   C(0.62, 0.62, 0.04, mt.oak, dtX, 0.72, dtZ, { seg: 40, uv: 1 / 1.2 })
   C(0.08, 0.2, 0.7, mt.walnut, dtX, 0.02, dtZ, { seg: 20, uv: 1 / 1.2 })
   C(0.3, 0.32, 0.03, mt.walnut, dtX, 0, dtZ, { seg: 28, uv: 1 / 1.2 })
@@ -979,7 +979,7 @@ export function buildHouse(): HouseWorld {
     blockers,
     isFloor,
     bounds: { minX: X0, maxX: X1, minZ: Z0, maxZ: Z1 },
-    spawn: { x: -5.3, z: 4.55, rotY: Math.PI / 2 },
+    spawn: { x: -3.6, z: 0.2, rotY: Math.PI + 0.23 }, // open living room, facing the PC
     spots: [
       { id: 'pc', label: 'Use PC', stand: { x: -4.85, z: -3.95 }, focus: { x: deskX, y: 1.95, z: -5.15 } },
       { id: 'bed', label: 'Sleep', stand: { x: 3.85, z: 2.55 }, focus: { x: 5.5, y: 1.45, z: bedZ } },
