@@ -317,10 +317,10 @@ function threads(): ShopScene {
   })
 
   // hat table with every hat on a stand
-  b.box(2.2, 0.8, 0.8, b.mat('#f6f2ea', 0.5), -1.3, 0, 0.9)
-  b.box(2.3, 0.05, 0.9, b.mat('#c9a14a', 0.35, 1), -1.3, 0.8, 0.9)
+  b.box(2.2, 0.8, 0.8, b.mat('#f6f2ea', 0.5), -1.7, 0, 0.9)
+  b.box(2.3, 0.05, 0.9, b.mat('#c9a14a', 0.35, 1), -1.7, 0.8, 0.9)
   HATS.forEach((h, i) => {
-    const x = -2.1 + (i % 3) * 0.8
+    const x = -2.5 + (i % 3) * 0.8
     const z = 0.7 + Math.floor(i / 3) * 0.4
     b.cyl(0.04, 0.22, chrome, x, 0.85, z, 8)
     b.ball(0.11, skinM, x, 1.12, z)
@@ -333,9 +333,9 @@ function threads(): ShopScene {
   })
 
   // till with Coco
-  counter(b, 1.6, 0.9, 2.2, '#ffffff', '#c9a14a')
-  b.box(0.3, 0.36, 0.14, b.mat('#f59bb3', 0.8), 2.3, 1.06, 0.95)
-  b.box(0.28, 0.3, 0.12, b.mat('#f7cf5a', 0.8), 2.5, 1.06, 0.8)
+  counter(b, 0.95, 0.9, 2.2, '#ffffff', '#c9a14a')
+  b.box(0.3, 0.36, 0.14, b.mat('#f59bb3', 0.8), 1.65, 1.06, 0.95)
+  b.box(0.28, 0.3, 0.12, b.mat('#f7cf5a', 0.8), 1.85, 1.06, 0.8)
   plant(b, -5.4, 2.2)
   plant(b, 3.6, -1.6, 0.9)
 
@@ -347,13 +347,13 @@ function threads(): ShopScene {
         name: 'Coco',
         look: { skin: '#8d5524', hair: 'long', hairColor: '#2a1a12', face: 'smile', outfit: 'floral', hat: 'bucket' },
         tint: { Red_Dark: '#f59bb3', LightBrown: '#f3e2c0' },
-        x: 1.7,
+        x: 1.0,
         z: 0.2,
-        ry: face(cam, 1.7, 0.2),
+        ry: face(cam, 1.0, 0.2),
       },
     ],
     cam: { pos: cam, look: [-1.15, 1.3, -1.3], fov: 42 },
-    focus: [[1.7, 1.9, 0.2], [-3.3, 1.2, -1.4], [-0.75, 1.5, Z0]],
+    focus: [[1.0, 1.9, 0.2], [-3.3, 1.2, -1.4], [-0.75, 1.5, Z0]],
     mood: { bg: 0xf1e6d2, hemi: 1.5, sky: 0xfff4ea, ground: 0x9a7a5a, sun: 1.6, sunColor: 0xfff1d6, env: 0.7, exposure: 1.0, bloom: 0.18, threshold: 0.95 },
     picks: b.picks,
     textures: b.textures,
@@ -577,10 +577,10 @@ function mart(): ShopScene {
   b.sign('Cold drinks', '#3f8ad6', '#ffffff', 2.0, 0.4, 2.8, 2.85, Z0 + 0.9, 0.6)
 
   // till with Auntie Pam, a sweets rack beside it
-  counter(b, 1.3, 1.0, 2.4, '#38b2a4', '#f6f2ea')
-  stock(2.0, 2.45, 1.0, 1.06, 0.2)
-  b.box(0.7, 1.2, 0.4, b.mat('#f59bb3', 0.6), -0.4, 0, 1.6)
-  for (let i = 0; i < 3; i++) stock(-0.72, -0.08, 1.82, 0.3 + i * 0.32, 0.06)
+  counter(b, 0.7, 1.0, 2.4, '#38b2a4', '#f6f2ea')
+  stock(1.4, 1.85, 1.0, 1.06, 0.2)
+  b.box(0.7, 1.2, 0.4, b.mat('#f59bb3', 0.6), -1.0, 0, 1.6)
+  for (let i = 0; i < 3; i++) stock(-1.32, -0.68, 1.82, 0.3 + i * 0.32, 0.06)
   // baskets by the door
   for (let i = 0; i < 3; i++) b.box(0.5, 0.3, 0.35, b.mat('#e2483d', 0.6), -5.3, i * 0.12, 2.3)
 
@@ -592,13 +592,13 @@ function mart(): ShopScene {
         name: 'Auntie Pam',
         look: { skin: '#a0663e', hair: 'bun', hairColor: '#cfcfcf', face: 'calm', outfit: 'tee', hat: 'none' },
         tint: { Red_Dark: '#b06ab3', LightBrown: '#4a3a5a' },
-        x: 1.1,
+        x: 0.5,
         z: 0.3,
-        ry: face(cam, 1.1, 0.3),
+        ry: face(cam, 0.5, 0.3),
       },
     ],
     cam: { pos: cam, look: [-1.45, 1.2, -1.2], fov: 42 },
-    focus: [[1.1, 1.9, 0.3], [-3.6, 0.9, vz], [-3.4, 1.3, gz]],
+    focus: [[0.5, 1.9, 0.3], [-3.6, 0.9, vz], [-3.4, 1.3, gz]],
     mood: { bg: 0xf1e6d2, hemi: 1.6, sky: 0xf4fff8, ground: 0x8a8a7a, sun: 1.4, sunColor: 0xfff1d6, env: 0.7, exposure: 1.0, bloom: 0.2, threshold: 0.92 },
     picks: b.picks,
     textures: b.textures,
@@ -668,7 +668,7 @@ function motors(): ShopScene {
   })
 
   // Vince's desk
-  const dx = 1.8
+  const dx = 1.3
   const dz = 0.9
   b.box(2.2, 0.76, 0.9, b.mat('#2f4470', 0.5), dx, 0, dz)
   b.box(2.3, 0.05, 1.0, b.mat('#ffffff', 0.25), dx, 0.76, dz)
@@ -739,12 +739,12 @@ function dive(): ShopScene {
   b.box(5.8, 1.3, 0.02, new THREE.MeshStandardMaterial({ color: '#9aa6b8', roughness: 0.08, metalness: 1 }), -2.6, 1.3, Z0 + 0.02)
   const bottles = ['#3f9e4a', '#c9a14a', '#8a3a2a', '#e8e2d8', '#3f8ad6', '#b5483a']
   const r = rng(5)
+  const bottleM = bottles.map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.1, metalness: 0.1, emissive: c, emissiveIntensity: 0.25 }))
   for (let s = 0; s < 2; s++) {
     const y = 1.3 + s * 0.65
     b.box(5.8, 0.04, 0.3, wood, -2.6, y, Z0 + 0.17)
     for (let i = 0; i < 18; i++) {
-      const c = bottles[Math.floor(r() * bottles.length)]
-      b.cyl(0.06, 0.3 + r() * 0.12, new THREE.MeshStandardMaterial({ color: c, roughness: 0.1, metalness: 0.1, emissive: c, emissiveIntensity: 0.25 }), -5.3 + i * 0.32, y + 0.04, Z0 + 0.17, 8, 0.03)
+      b.cyl(0.06, 0.3 + r() * 0.12, bottleM[Math.floor(r() * bottleM.length)], -5.3 + i * 0.32, y + 0.04, Z0 + 0.17, 8, 0.03)
     }
   }
   b.box(5.8, 0.06, 0.1, b.glow('#ffb347', 1.8), -2.6, 1.22, Z0 + 0.1)
@@ -758,7 +758,8 @@ function dive(): ShopScene {
     b.cyl(0.03, 0.4, brass, -3.8 + i * 0.25, 1.17, bz - 0.15, 8)
     b.box(0.05, 0.14, 0.05, b.mat(['#e2483d', '#f7cf5a', '#3f8ad6', '#5fbf4a'][i], 0.4), -3.8 + i * 0.25, 1.5, bz - 0.12)
   }
-  for (let i = 0; i < 3; i++) b.cyl(0.05, 0.16, new THREE.MeshStandardMaterial({ color: '#f2c230', roughness: 0.1, transparent: true, opacity: 0.85 }), -1.4 + i * 0.6, 1.17, bz + 0.15, 10)
+  const beer = new THREE.MeshStandardMaterial({ color: '#f2c230', roughness: 0.1, transparent: true, opacity: 0.85 })
+  for (let i = 0; i < 3; i++) b.cyl(0.05, 0.16, beer, -1.4 + i * 0.6, 1.17, bz + 0.15, 10)
   // stools
   for (let i = 0; i < 5; i++) {
     const x = -5.0 + i * 1.15
