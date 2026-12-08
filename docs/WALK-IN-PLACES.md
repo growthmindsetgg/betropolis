@@ -84,6 +84,25 @@ Generalise the home screen instead of writing a new one.
 - Build lazily on first visit and cache (the home already does this). Import each room lazily so the first download stays small.
 - `validateHouse` in `iso/house.ts` becomes `validateInterior` and also checks every `talkStand` and the `exit` are reachable from the spawn.
 
+### 5.2b What each room looks like
+
+Every interior shows what the place sells, so you know where you are before anyone talks. The things on display are the real items for sale, not decoration.
+
+| Place | Room | Shopkeeper | What you can do there |
+|---|---|---|---|
+| **Threads** (clothes) | Outfits on the walls and on mannequins, a long mirror, a fitting-room curtain, a till | Coco at the till | Walk up to an outfit on the wall to try it on in the mirror, then buy it from Coco |
+| **Wagie Burger** | Counter at the front; behind it a kitchen with grill, fryer, burger station and an order screen | Chad and Kim behind the counter | Order food at the counter; your shift happens in that kitchen, behind the counter |
+| **Corner Mart** | Grocery shelves, a veg stand, drinks fridges, a till | Auntie Pam at the till | Pick items off the shelves and pay at the till |
+| **Island Motors** | Showroom floor with the cars for sale on display, a desk, big windows | Vince at the desk | Walk around a car to see its price and buy it |
+| **The Dive** (bar) | Bar counter with stools, a TV with live market odds, a duel table | Mo behind the bar | Duels at the table, rumours from Mo, odds on the TV |
+| **The Arena** | Betting window, screens with the next race or bout, seats looking down on the track | Lucky at the betting window | Place a bet at the window, watch from the seats |
+
+Rules for every room:
+- Same art style as the city (`docs/STYLE-GUIDE.md`).
+- One room each, no maze.
+- The shopkeeper stands where you naturally walk to from the door.
+- Lit by the same time of day as outside (`docs/DAY-NIGHT.md`).
+
 ### 5.3 Dialogue
 New file `game/dialogue.ts`, data only:
 ```ts

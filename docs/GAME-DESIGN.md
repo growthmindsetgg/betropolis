@@ -167,6 +167,14 @@ Target look: the warm pixel-art town style the founder shared (thatched and tile
 ### Walking should be fun on its own
 Alleys through big blocks, a boardwalk, jump pads on the beach, a slide off the pier, 12 hidden Golden Tickets (full set unlocks a gold hat), photo spots, and NPCs whose speech bubbles use live market data ("SOL is up 6 percent today!"). Fireworks over the leaderboard square when a city market resolves.
 
+### Collisions in the city
+Nothing passes through anything else:
+- **Your car** stops against traffic, parked cars and walls with a small bump and a camera shake. Pedestrians in its way jump aside with a shout. The car never runs through or over anyone, and it slows to a stop if they can't move.
+- **Traffic cars** brake for your car, for pedestrians and for you on foot, then drive on.
+- **On foot**, you can't walk through pedestrians, other players, cars or the rivals; you slide around them.
+- **Pedestrians** step around each other and around you instead of overlapping.
+- **Keep it cheap:** simple circles for people and boxes for cars, checked only against things nearby (a grid of the city, not every object against every object).
+
 ## 8. Economy (all in BPOL)
 
 A free, active player nets about **450 BPOL a day**: a suit in 3 days, a jacket in a week, the crown or a supercar in 2 to 3 weeks. Prediction skill moves you faster or slower.
