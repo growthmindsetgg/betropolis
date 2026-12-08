@@ -54,7 +54,7 @@ The PC has three tabs:
 |---|---|---|
 | **Solana markets** | Live prediction markets on the [Predict pm-AMM](https://predict-pm-amm.dev) (program `GV1FMGHRYBjQLaghE5fnGuYCuCcpdt3GD5xEX3TwN16y`). Buy Yes/No shares with test mUSDC, claim winnings after resolution. | **Real**, Solana devnet. Test money only. |
 | **World odds** | What the world is betting on, from Polymarket's public Gamma API. "Open a city market on this" turns a real question into a city market. | Real data, read-only. No trading. |
-| **City markets** | Player-made pooled markets on our own program (`programs/betropolis`). | Simulation until the program is deployed to devnet. |
+| **City markets** | Player-made pooled markets on our own program (`programs/betropolis`). | Simulation until the program is deployed to devnet. Solana Playground builds it but devnet currently rejects its output ("sbpf_version not enabled", Dec 8, 2026); deploy with a local Anchor 0.30 toolchain instead. |
 
 To bet on the Solana tab: install Phantom or Solflare, switch it to devnet, click **Connect wallet**, press **Get 1,000 test mUSDC** (pm-AMM faucet, once per hour), and get a little devnet SOL for fees from https://faucet.solana.com. Winning a market also pays city cash, which feeds the leaderboard.
 
