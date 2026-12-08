@@ -5,7 +5,8 @@ import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { CARS, type Look } from '../game/state'
 import { box, group, mat, pixelTex, signTex } from './kit'
-import { car, character, CharacterRig, setSeated } from './models'
+import { boxCar as toyCar, character, CharacterRig, setSeated } from './models'
+import { carSeat, carsReady, glbCar } from './carGLB'
 
 // ---------- shared facades (one material per style for the whole city) ----------
 export interface Facade {
@@ -278,15 +279,40 @@ const carCache = new Map<string, THREE.Group>()
 export interface CarSeat { x: number; hipY: number; z: number; roof: number; bodyTop: number }
 
 /**
- * car() collapsed to a few draw calls, with see-through glass and a steering wheel so a seated
- * driver is visible. Faces +z. The returned group is world-sized (the body inside is scaled by
- * CAR_SCALE); `userData.seat` says where to sit a driver. Shares geometry between calls.
+ * A drivable car, world-sized, facing +z: the real GLB car (carGLB.ts) with spinning, steering wheels; until
+ * its model has loaded, the old box car stands in and is swapped out in place. `userData.seat` says where to
+ * sit a driver (fixed, the same for both); `userData.carRig` (once the GLB is in) is what driveCar() animates.
+ * Anything added to the returned group (drivers, the player) survives the swap.
  */
 export function bakedCar(carId: string) {
+  const out = new THREE.Group()
+  const holder = new THREE.Group()
+  holder.name = 'carVisual'
+  out.add(holder)
+  out.userData.seat = carSeat(carId)
+  const put = (g: THREE.Group) => {
+    holder.clear()
+    holder.add(g)
+    out.userData.carRig = g.userData.carRig
+  }
+  const glb = glbCar(carId)
+  if (glb) put(glb)
+  else {
+    holder.add(boxCar(carId))
+    carsReady().then(() => {
+      const g = glbCar(carId)
+      if (g) put(g)
+    })
+  }
+  return out
+}
+
+/** The old procedural car (car() collapsed, see-through glass, steering wheel): the placeholder while the GLB loads. */
+function boxCar(carId: string) {
   let c = carCache.get(carId)
   if (!c) {
     const spec = CARS.find((x) => x.id === carId) ?? CARS[0]
-    const src = car(carId)
+    const src = toyCar(carId)
     carGlass ??= new THREE.MeshStandardMaterial({ color: 0x9fd8ec, transparent: true, opacity: 0.2, roughness: 0.03, metalness: 0.25, depthWrite: false })
     wheelMat ??= new THREE.MeshStandardMaterial({ color: 0x1d1b22, roughness: 0.45 })
     src.traverse((o) => {
@@ -324,9 +350,7 @@ export function bakedCar(carId: string) {
     c.userData.seat = seat
     carCache.set(carId, c)
   }
-  const out = c.clone()
-  out.userData = { ...c.userData }
-  return out
+  return c.clone()
 }
 
 /** character() with body and each limb collapsed (about 11 draw calls instead of ~35); works with animateWalk. */
@@ -347,7 +371,7 @@ export function seatedDriver(look: Look, lookKey: string, carId: string) {
   const key = `${lookKey}|${carId}`
   let d = driverCache.get(key)
   if (!d) {
-    const seat = bakedCar(carId).userData.seat as CarSeat
+    const seat = carSeat(carId)
     const rig = character(look)
     setSeated(rig, true)
     rig.updateMatrixWorld(true)

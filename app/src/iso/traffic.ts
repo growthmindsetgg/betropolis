@@ -6,6 +6,7 @@
 import type * as THREE from 'three'
 import type { AABB, CitySim, OBB, Solid } from './cityTypes'
 import { boxBox, boxCircles, circleBox, circleCircle, Grid, local, WallGrid } from './collide'
+import { driveCar } from './carGLB'
 
 // ---------- paths ----------
 export interface Path { x: number[]; z: number[]; cum: number[]; len: number }
@@ -240,12 +241,14 @@ export class Traffic {
         c.s = s0
         c.seg = seg0
         c.v = 0
+        driveCar(c.obj, 0, dt, { brake: true })
         continue
       }
       c.obj.position.x = c.box.x = p.x
       c.obj.position.z = c.box.z = p.z
       turn(c.obj, Math.atan2(p.dx, p.dz), dt * 9)
       c.box.rot = c.obj.rotation.y
+      driveCar(c.obj, c.v, dt, { brake: c.braking || undefined }) // wheels, steering, roll, brake lights
 
       // too late to stop: the car touches the player on foot, knocks them over and stops dead
       if (pl.onFoot) {
