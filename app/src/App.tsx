@@ -5,7 +5,7 @@ import type { ChainClient } from './chain/types'
 import { connectWallet, InjectedWallet } from './chain/wallet'
 import { Avatar } from './game/Avatar'
 import { ACHIEVEMENTS, CENTRE_RANK, HUNGRY, isFed, itemValue, Player, rivalsNow, TRAITS, usePlayer } from './game/state'
-import { CARRY_KEY } from './screens/Creator'
+import { CARRY_KEY, carryFrom } from './screens/Creator'
 import { PENDING_KEY } from './game/bpol'
 import { typing } from './game/input'
 import { BagTab, Inventory } from './screens/Inventory'
@@ -148,12 +148,12 @@ export default function App() {
               confirm(
                 `Start over with a new character?
 
-Your look, trait, clothes, car, food, stats and trophies on this device will be erased.
+Your look, trait, clothes, car, food and stats on this device will be erased.
 
-Your ${bal} BPOL (including any you bought with SOL) carries over to the new character. You do not get another starting 2,000 BPOL.`,
+Your ${bal} BPOL (including any you bought with SOL) carries over to the new character, and so do your trophies and today's shift. You do not get another starting 2,000 BPOL or trophy rewards again.`,
               )
             ) {
-              localStorage.setItem(CARRY_KEY, String(Math.max(0, Math.floor(player.cash))))
+              localStorage.setItem(CARRY_KEY, JSON.stringify(carryFrom(player)))
               resetSim()
               dispatch({ type: 'reset' })
               setScreen('room')
