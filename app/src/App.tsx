@@ -11,6 +11,7 @@ import { typing } from './game/input'
 import { BagTab, Inventory } from './screens/Inventory'
 import { CornerMart, WagieBurger } from './screens/Food'
 import { Arena } from './screens/Arena'
+import { LIVE, parseEvent, resultFor } from './game/arena'
 import { City, Place } from './screens/City'
 import { Creator } from './screens/Creator'
 import { Markets } from './screens/Markets'
@@ -48,6 +49,23 @@ export default function App() {
     if (!alive || !localStorage.getItem(PENDING_KEY)?.includes('sig')) return
     import('./screens/Exchange').then((m) => m.checkPending(dispatch)).catch(() => {})
   }, [alive, dispatch])
+
+  // Arena bets pay out when their live event ends, wherever you are (you can't dodge a loss by leaving)
+  const arenaBets = player?.arenaBets
+  useEffect(() => {
+    if (!arenaBets?.length) return
+    const settle = () => {
+      const now = Date.now()
+      for (const b of arenaBets) {
+        if (parseEvent(b.id).start + LIVE > now) continue
+        const r = resultFor(b.id)
+        dispatch({ type: 'arenaSettle', id: b.id, payout: b.pick === r.winner ? Math.floor(b.stake * r.odds[b.pick]) : 0, now })
+      }
+    }
+    settle()
+    const id = setInterval(settle, 3000)
+    return () => clearInterval(id)
+  }, [arenaBets, dispatch])
 
   // hunger ticks while you play (and catches up gently when you come back)
   useEffect(() => {

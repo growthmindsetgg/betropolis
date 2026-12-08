@@ -1,45 +1,57 @@
-// The Arena on the Neon Strip: in-game betting in BPOL only (never SOL), with the player-safety limits
-// from docs/GAME-DESIGN.md section 6: a daily loss limit, a cooldown between bets, a reality check,
-// and no way to buy BPOL from in here. Two games: a horse race and Rooster Rumble (cartoon, bloodless).
+// The Arena on the Neon Strip: live in-game betting in BPOL only (never SOL). A horse race every 10 minutes
+// and a Rooster Rumble bout in between, each live for 2 minutes, the same show for every player (see
+// game/arena.ts). Your stake is taken when you bet and paid out when the event ends, even if you leave.
+// Player safety (docs/GAME-DESIGN.md section 6): daily loss limit, cooldown, reality check, no buying BPOL here.
 import { useEffect, useRef, useState } from 'react'
+import { ALL_IN_MIN, ArenaGame, boutFor, HORSES, LIVE, PERIOD, liveEvent, nextEvent, parseEvent, pickName, raceFor, racePositions, resultFor } from '../game/arena'
 import { ARENA_CHECK_EVERY, ARENA_DAILY_LOSS, arenaLimit, Dispatch, Player } from '../game/state'
 import { Shell } from './Places'
 
-const EDGE = 0.92 // the house keeps 8%
 const COOLDOWN_MS = 3000
 const CHIPS = [10, 50, 100, 250, 500]
 const fmt = (n: number) => Math.round(n).toLocaleString()
-
-type Game = 'race' | 'rumble'
-type Result = { text: string; win: boolean } | null
+const clock = (ms: number) => {
+  const s = Math.max(0, Math.ceil(ms / 1000))
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
+}
 
 export function Arena({ player, dispatch, onLeave }: { player: Player; dispatch: Dispatch; onLeave: () => void }) {
-  const [game, setGame] = useState<Game>('race')
+  const [game, setGame] = useState<ArenaGame>('race')
   const [stake, setStake] = useState(50)
+  const [pick, setPick] = useState<number | null>(null)
   const [lastAt, setLastAt] = useState(0)
-  const [result, setResult] = useState<Result>(null)
   const [check, setCheck] = useState(false)
-  const [busy, setBusy] = useState(false)
-  const [, tick] = useState(0)
-  const startedAt = useRef(Date.now())
-  const limit = arenaLimit(player)
-  const cooling = Date.now() - lastAt < COOLDOWN_MS
+  const [now, setNow] = useState(Date.now())
+  const enteredAt = useRef(Date.now())
   useEffect(() => {
-    if (!cooling) return
-    const id = setTimeout(() => tick((t) => t + 1), COOLDOWN_MS - (Date.now() - lastAt) + 20)
-    return () => clearTimeout(id)
-  }, [cooling, lastAt])
+    let raf = 0
+    let last = 0
+    const loop = (t: number) => {
+      if (t - last > 66) (last = t), setNow(Date.now()) // ~15 fps is plenty for the show and the clocks
+      raf = requestAnimationFrame(loop)
+    }
+    raf = requestAnimationFrame(loop)
+    return () => cancelAnimationFrame(raf)
+  }, [])
 
+  const live = liveEvent(game, now)
+  const next = nextEvent(game, now)
+  useEffect(() => setPick(null), [next.id])
+  const limit = arenaLimit(player, now)
+  const myNext = player.arenaBets?.find((b) => b.id === next.id)
+  const myLive = live && player.arenaBets?.find((b) => b.id === live.id)
   const allIn = Math.floor(player.cash)
   const amount = stake === -1 ? allIn : stake
-  const blocked = limit.left <= 0 ? `Daily Arena limit reached: you can lose at most ${fmt(ARENA_DAILY_LOSS)} BPOL a day here. Come back tomorrow.` : amount > limit.left ? `Max stake right now: ${fmt(limit.left)} BPOL (daily loss limit).` : null
-  const canBet = !busy && !cooling && !check && amount > 0 && !blocked
+  const cooling = now - lastAt < COOLDOWN_MS
+  const blocked =
+    limit.left <= 0 ? `Daily Arena limit reached: you can lose at most ${fmt(ARENA_DAILY_LOSS)} BPOL a day here. Come back tomorrow.` : amount > limit.left ? `Max stake right now: ${fmt(limit.left)} BPOL (daily loss limit).` : null
+  const odds = game === 'race' ? raceFor(next.id).odds : boutFor(next.id).odds
+  const names = game === 'race' ? HORSES.map((h) => h.name) : boutFor(next.id).names
+  const canBet = pick != null && !myNext && !cooling && !check && amount > 0 && !blocked
 
-  /** Settle a bet after its animation; returns nothing, the games call it when the show is over. */
-  const settle = (payout: number, text: string) => {
-    dispatch({ type: 'wager', stake: amount, payout, now: Date.now() })
-    setResult({ text, win: payout > 0 })
-    setBusy(false)
+  const bet = () => {
+    if (!canBet || pick == null) return
+    dispatch({ type: 'arenaBet', id: next.id, start: next.start, pick, stake: amount, now: Date.now() })
     setLastAt(Date.now())
     if ((limit.bets + 1) % ARENA_CHECK_EVERY === 0) setCheck(true)
   }
@@ -48,34 +60,68 @@ export function Arena({ player, dispatch, onLeave }: { player: Player; dispatch:
     <Shell title="The Arena" onLeave={onLeave}>
       <div className="arena">
         <p className="meta">
-          Bet the BPOL you earned from markets, shifts and trophies. BPOL only, never SOL. You can't buy BPOL in here. Today: {limit.bets} bets, net{' '}
-          <strong className={limit.net >= 0 ? 'up' : 'down'}>{limit.net >= 0 ? '+' : ''}{fmt(limit.net)} BPOL</strong> · loss limit left {fmt(Math.max(0, ARENA_DAILY_LOSS + Math.min(0, limit.net)))} BPOL
+          Live shows all day: a horse race every 10 minutes and a Rooster Rumble in between, each live for 2 minutes. BPOL only, never SOL, and you can't buy BPOL in here.
+          Today: {limit.bets} bets, net <strong className={limit.net >= 0 ? 'up' : 'down'}>{limit.net >= 0 ? '+' : ''}{fmt(limit.net)} BPOL</strong> · loss limit left {fmt(Math.max(0, ARENA_DAILY_LOSS + Math.min(0, limit.net)))} BPOL
         </p>
         <nav className="arena-tabs" role="tablist">
-          <button role="tab" aria-selected={game === 'race'} className={game === 'race' ? 'on' : ''} disabled={busy} onClick={() => (setGame('race'), setResult(null))}>🏇 Horse race</button>
-          <button role="tab" aria-selected={game === 'rumble'} className={game === 'rumble' ? 'on' : ''} disabled={busy} onClick={() => (setGame('rumble'), setResult(null))}>🐓 Rooster Rumble</button>
+          {(['race', 'rumble'] as const).map((g) => {
+            const l = liveEvent(g, now)
+            return (
+              <button key={g} role="tab" aria-selected={game === g} className={game === g ? 'on' : ''} onClick={() => setGame(g)}>
+                {g === 'race' ? '🏇 Horse race' : '🐓 Rooster Rumble'} <em>{l ? <span className="live-dot">LIVE</span> : `in ${clock(nextEvent(g, now).start - now)}`}</em>
+              </button>
+            )
+          })}
         </nav>
 
-        <div className="chips arena-chips" role="radiogroup" aria-label="Stake in BPOL">
-          {CHIPS.map((c) => (
-            <button key={c} role="radio" aria-checked={stake === c} className={`btn small${stake === c ? ' primary' : ''}`} disabled={busy || c > player.cash} onClick={() => setStake(c)}>
-              {c} BPOL
-            </button>
-          ))}
-          <button role="radio" aria-checked={stake === -1} className={`btn small${stake === -1 ? ' primary' : ''}`} disabled={busy || allIn < 1} onClick={() => setStake(-1)} title="Bet your whole balance">
-            ALL IN ({fmt(allIn)})
-          </button>
+        <div className="stage-arena">
+          {live ? (
+            <>
+              <div className="stage-head">
+                <span className="live-dot">LIVE</span> {game === 'race' ? 'The 6 furlong Neon Cup' : `${boutFor(live.id).names[0]} vs ${boutFor(live.id).names[1]}`}
+                <span className="grow" /> {clock(live.start + LIVE - now)} left
+              </div>
+              {game === 'race' ? <RaceShow id={live.id} t={(now - live.start) / LIVE} mine={myLive?.pick} /> : <RumbleShow id={live.id} t={(now - live.start) / LIVE} mine={myLive?.pick} />}
+              {myLive && <p className="meta mine">Your bet: {fmt(myLive.stake)} BPOL on {pickName(live.id, myLive.pick)}. Paid when the show ends.</p>}
+            </>
+          ) : (
+            <LastResult game={game} now={now} />
+          )}
         </div>
-        {blocked && <p className="toast bad" role="status">{blocked}</p>}
-        {cooling && !busy && <p className="meta">Cooldown… next bet in a moment.</p>}
 
-        {game === 'race' ? (
-          <HorseRace key="race" canBet={canBet} amount={amount} onStart={() => (setBusy(true), setResult(null))} onDone={settle} />
-        ) : (
-          <RoosterRumble key="rumble" canBet={canBet} amount={amount} onStart={() => (setBusy(true), setResult(null))} onDone={settle} />
-        )}
-
-        {result && <p className={`arena-result ${result.win ? 'win' : 'lose'}`} role="status">{result.text}</p>}
+        <section className="bet-card">
+          <h3>
+            Next {game === 'race' ? 'race' : 'bout'} starts in <b>{clock(next.start - now)}</b>
+          </h3>
+          {myNext ? (
+            <p className="arena-result win">You're in: {fmt(myNext.stake)} BPOL on {names[myNext.pick]} at {odds[myNext.pick].toFixed(2)}x. Come back when it goes live.</p>
+          ) : (
+            <>
+              <div className="runners">
+                {names.map((n, i) => (
+                  <button key={n} className={`runner${pick === i ? ' on' : ''}`} onClick={() => setPick(i)} aria-pressed={pick === i}>
+                    <i style={{ background: game === 'race' ? HORSES[i].color : i === 0 ? '#ff4f7b' : '#3e7bfa' }} /> {game === 'race' ? `${i + 1}. ` : i === 0 ? 'Red: ' : 'Blue: '}
+                    {n} <b>{odds[i].toFixed(2)}x</b>
+                  </button>
+                ))}
+              </div>
+              <div className="chips arena-chips" role="radiogroup" aria-label="Stake in BPOL">
+                {CHIPS.map((c) => (
+                  <button key={c} role="radio" aria-checked={stake === c} className={`btn small${stake === c ? ' primary' : ''}`} disabled={c > player.cash} onClick={() => setStake(c)}>
+                    {c} BPOL
+                  </button>
+                ))}
+                <button role="radio" aria-checked={stake === -1} className={`btn small${stake === -1 ? ' primary' : ''}`} disabled={allIn < 1} onClick={() => setStake(-1)} title={`Bet your whole balance (All In counts from ${ALL_IN_MIN} BPOL)`}>
+                  ALL IN ({fmt(allIn)})
+                </button>
+              </div>
+              {blocked && <p className="toast bad" role="status">{blocked}</p>}
+              <button className="btn primary big" disabled={!canBet} onClick={bet}>
+                {pick == null ? `Pick a ${game === 'race' ? 'horse' : 'rooster'}` : cooling ? 'Cooldown…' : `Bet ${fmt(amount)} BPOL on ${names[pick]} · pays ${fmt(Math.floor(amount * odds[pick]))}`}
+              </button>
+            </>
+          )}
+        </section>
       </div>
 
       {check && (
@@ -83,7 +129,7 @@ export function Arena({ player, dispatch, onLeave }: { player: Player; dispatch:
           <div className="pc-monitor clinic">
             <h2>⏰ Reality check</h2>
             <p>
-              You've placed {limit.bets} Arena bets today ({Math.max(1, Math.round((Date.now() - startedAt.current) / 60000))} min this visit). Net today:{' '}
+              You've placed {limit.bets} Arena bets today ({Math.max(1, Math.round((Date.now() - enteredAt.current) / 60000))} min this visit). Net today:{' '}
               <strong>{limit.net >= 0 ? '+' : ''}{fmt(limit.net)} BPOL</strong>.
             </p>
             <p>The house keeps 8% of every bet. Real calls on markets are where skill pays.</p>
@@ -98,187 +144,68 @@ export function Arena({ player, dispatch, onLeave }: { player: Player; dispatch:
   )
 }
 
-type GameProps = { canBet: boolean; amount: number; onStart: () => void; onDone: (payout: number, text: string) => void }
-
-// ---------------- Horse race ----------------
-const HORSES = [
-  { name: 'Moon Mission', color: '#9945ff' },
-  { name: 'Diamond Hooves', color: '#14f195' },
-  { name: 'Rug Puller', color: '#ff4f7b' },
-  { name: 'Paper Hands', color: '#f2c230' },
-  { name: 'Gas Fee', color: '#3e7bfa' },
-  { name: 'Wen Lambo', color: '#ff9f43' },
-]
-const RACE_MS = 6000
-
-function newField() {
-  const w = HORSES.map(() => 0.4 + Math.random() * 1.6)
-  const sum = w.reduce((a, b) => a + b, 0)
-  return w.map((x) => x / sum) // win probability per horse
+function LastResult({ game, now }: { game: ArenaGame; now: number }) {
+  const prev = parseEvent(`${game}:${nextEvent(game, now).start - PERIOD}`) // the one that just ended
+  const r = resultFor(prev.id)
+  return (
+    <div className="stage-idle">
+      <span className="podium">🏆</span>
+      <p>
+        Last {game === 'race' ? 'race' : 'bout'}: <strong>{pickName(prev.id, r.winner)}</strong> won at {r.odds[r.winner].toFixed(2)}x.
+      </p>
+      <p className="meta">The track is being raked. Place your bet for the next one below.</p>
+    </div>
+  )
 }
 
-function HorseRace({ canBet, amount, onStart, onDone }: GameProps) {
-  const [probs, setProbs] = useState(newField)
-  const [pick, setPick] = useState<number | null>(null)
-  const [pos, setPos] = useState<number[]>(() => HORSES.map(() => 0))
-  const [running, setRunning] = useState(false)
-  const raf = useRef(0)
-  useEffect(() => () => cancelAnimationFrame(raf.current), [])
-  const odds = probs.map((p) => Math.max(1.05, (1 / p) * EDGE))
-
-  const go = () => {
-    if (pick == null || !canBet) return
-    onStart()
-    setRunning(true)
-    // decide the winner by the real probabilities, then give each horse a finish time that matches
-    let r = Math.random()
-    let winner = 0
-    for (let i = 0; i < probs.length; i++) if ((r -= probs[i]) <= 0) { winner = i; break }
-    const finish = HORSES.map((_, i) => (i === winner ? 1 : 1.04 + Math.random() * 0.22))
-    const wobble = HORSES.map(() => Math.random() * Math.PI * 2)
-    const t0 = performance.now()
-    const step = (now: number) => {
-      const t = (now - t0) / RACE_MS
-      setPos(finish.map((f, i) => Math.min(1, (t / f) * (1 + 0.05 * Math.sin(t * 9 + wobble[i])))))
-      if (t < 1.3) raf.current = requestAnimationFrame(step)
-      else {
-        setRunning(false)
-        const won = winner === pick
-        const payout = won ? Math.floor(amount * odds[pick]) : 0
-        onDone(payout, won ? `🏆 ${HORSES[winner].name} wins! You collect ${fmt(payout)} BPOL.` : `${HORSES[winner].name} wins. ${HORSES[pick].name} let you down: -${fmt(amount)} BPOL.`)
-        setProbs(newField())
-        setPick(null)
-        setTimeout(() => setPos(HORSES.map(() => 0)), 1800)
-      }
-    }
-    raf.current = requestAnimationFrame(step)
-  }
-
+function RaceShow({ id, t, mine }: { id: string; t: number; mine?: number }) {
+  const race = raceFor(id)
+  const pos = racePositions(race, t)
+  const order = pos.map((p, i) => [p, i] as const).sort((a, b) => b[0] - a[0])
+  const done = t >= 0.85
+  const lead = order[0][1]
   return (
     <div className="race">
       <div className="track" aria-label="Race track">
         {HORSES.map((h, i) => (
-          <div key={h.name} className={`lane${pick === i ? ' mine' : ''}`}>
+          <div key={h.name} className={`lane${mine === i ? ' mine' : ''}`}>
             <span className="lane-no">{i + 1}</span>
             <span className="horse" style={{ left: `calc(${pos[i] * 100}% * 0.86)`, filter: `drop-shadow(0 0 4px ${h.color})` }}>
-              <span className={running ? 'gallop' : ''}>🏇</span>
+              <span className={done ? '' : 'gallop'}>🏇</span>
             </span>
             <span className="finish" />
           </div>
         ))}
       </div>
-      <div className="runners">
-        {HORSES.map((h, i) => (
-          <button key={h.name} className={`runner${pick === i ? ' on' : ''}`} disabled={running} onClick={() => setPick(i)} aria-pressed={pick === i}>
-            <i style={{ background: h.color }} /> {i + 1}. {h.name} <b>{odds[i].toFixed(2)}x</b>
-          </button>
-        ))}
-      </div>
-      <button className="btn primary big" disabled={pick == null || !canBet} onClick={go}>
-        {running ? 'And they’re off…' : pick == null ? 'Pick a horse' : `Bet ${fmt(amount)} BPOL on ${HORSES[pick].name}`}
-      </button>
+      <p className="ref-call-line" aria-live="polite">
+        {done ? `🏆 ${HORSES[race.winner].name} wins the Neon Cup!` : t < 0.04 ? 'And they are off!' : `${HORSES[lead].name} leads, ${HORSES[order[1][1]].name} on the rail…`}
+      </p>
     </div>
   )
 }
 
-// ---------------- Rooster Rumble (cartoon, bloodless: first to lose all their feathers sits down) ----------------
-const ROOSTERS = ['Sir Clucks', 'Bok Lee', 'Captain Comb', 'El Pollo Loco', 'Nugget Norris', 'Feather Fury']
-
-function newBout() {
-  const a = Math.floor(Math.random() * ROOSTERS.length)
-  let b = Math.floor(Math.random() * (ROOSTERS.length - 1))
-  if (b >= a) b++
-  const p = 0.3 + Math.random() * 0.4 // chance the red corner wins
-  return { names: [ROOSTERS[a], ROOSTERS[b]] as const, p: [p, 1 - p] as const }
-}
-
-function RoosterRumble({ canBet, amount, onStart, onDone }: GameProps) {
-  const [bout, setBout] = useState(newBout)
-  const [pick, setPick] = useState<0 | 1 | null>(null)
-  const [hp, setHp] = useState([100, 100])
-  const [hit, setHit] = useState<0 | 1 | null>(null)
-  const [call, setCall] = useState('Pick a corner')
-  const [running, setRunning] = useState(false)
-  const timers = useRef<number[]>([])
-  useEffect(() => () => timers.current.forEach(clearTimeout), [])
-  const odds = bout.p.map((p) => Math.max(1.05, (1 / p) * EDGE))
-
-  const go = () => {
-    if (pick == null || !canBet) return
-    onStart()
-    setRunning(true)
-    const winner: 0 | 1 = Math.random() < bout.p[0] ? 0 : 1
-    const loser = (1 - winner) as 0 | 1
-    // script the bout: the winner lands the last peck; a few exchanges before that
-    const h = [100, 100]
-    const moves: { target: 0 | 1; snap: number[] }[] = []
-    while (h[loser] > 0 && moves.length < 14) {
-      const target: 0 | 1 = Math.random() < 0.68 ? loser : winner
-      const dmg = 14 + Math.floor(Math.random() * 16)
-      if (target === winner && h[winner] - dmg <= 12) continue // the winner always ends on their feet
-      h[target] = Math.max(0, h[target] - dmg)
-      moves.push({ target, snap: [...h] })
-    }
-    const lines = ['Peck!', 'Wing slap!', 'Flying kick!', 'Feather storm!', 'Big flap!']
-    let t = 600
-    setCall('Ding ding! Round one!')
-    for (const { target, snap } of moves) {
-      timers.current.push(
-        window.setTimeout(() => {
-          setHp(snap)
-          setHit(target)
-          setCall(`${bout.names[1 - target]}: ${lines[Math.floor(Math.random() * lines.length)]}`)
-        }, t),
-      )
-      t += 650
-    }
-    // make sure the loser is at zero even if the replay damage rolled low
-    timers.current.push(
-      window.setTimeout(() => {
-        setHp(winner === 0 ? [Math.max(h[0], 12), 0] : [0, Math.max(h[1], 12)])
-        setHit(null)
-        setCall(`🏆 ${bout.names[winner]} wins! ${bout.names[loser]} is out of feathers and takes a seat.`)
-        setRunning(false)
-        const won = winner === pick
-        const payout = won ? Math.floor(amount * odds[pick]) : 0
-        onDone(payout, won ? `Your rooster ${bout.names[pick]} wins. You collect ${fmt(payout)} BPOL.` : `${bout.names[winner]} takes it. -${fmt(amount)} BPOL.`)
-        timers.current.push(
-          window.setTimeout(() => {
-            setBout(newBout())
-            setPick(null)
-            setHp([100, 100])
-            setCall('Pick a corner')
-          }, 2200),
-        )
-      }, t + 300),
-    )
-  }
-
+function RumbleShow({ id, t, mine }: { id: string; t: number; mine?: number }) {
+  const bout = boutFor(id)
+  const past = bout.moves.filter((m) => m.at <= t)
+  const lastMove = past[past.length - 1]
+  const hp = lastMove ? lastMove.hp : [100, 100]
+  const fresh = lastMove && t - lastMove.at < 0.02
+  const done = t >= 0.92
   return (
-    <div className="rumble">
-      <div className="ring" aria-label="Rooster ring">
-        {[0, 1].map((i) => (
-          <div key={i} className={`corner c${i}${hit === i ? ' hit' : ''}${pick === i ? ' mine' : ''}`}>
-            <div className="feathers" aria-label={`${bout.names[i]} feathers ${hp[i]}`}>
-              <b style={{ width: `${hp[i]}%` }} />
-            </div>
-            <span className="rooster" style={{ transform: i === 1 ? 'scaleX(-1)' : undefined }}>🐓</span>
-            {hit === i && <span className="poof">💨</span>}
-            <strong>{bout.names[i]}</strong>
+    <div className="ring" aria-label="Rooster ring">
+      {[0, 1].map((i) => (
+        <div key={i} className={`corner c${i}${fresh && lastMove.target === i ? ' hit' : ''}${mine === i ? ' mine' : ''}${done && bout.winner !== i ? ' out' : ''}`}>
+          <div className="feathers" aria-label={`${bout.names[i]} feathers ${hp[i]}`}>
+            <b style={{ width: `${hp[i]}%` }} />
           </div>
-        ))}
-        <p className="ref-call" aria-live="polite">{call}</p>
-      </div>
-      <div className="runners">
-        {[0, 1].map((i) => (
-          <button key={i} className={`runner${pick === i ? ' on' : ''}`} disabled={running} onClick={() => setPick(i as 0 | 1)} aria-pressed={pick === i}>
-            <i style={{ background: i === 0 ? '#ff4f7b' : '#3e7bfa' }} /> {i === 0 ? 'Red' : 'Blue'} corner: {bout.names[i]} <b>{odds[i].toFixed(2)}x</b>
-          </button>
-        ))}
-      </div>
-      <button className="btn primary big" disabled={pick == null || !canBet} onClick={go}>
-        {running ? 'Fight on…' : pick == null ? 'Pick a rooster' : `Bet ${fmt(amount)} BPOL on ${bout.names[pick]}`}
-      </button>
+          <span className="rooster" style={{ transform: i === 1 ? 'scaleX(-1)' : undefined }}>🐓</span>
+          {fresh && lastMove.target === i && <span className="poof">💨</span>}
+          <strong>{bout.names[i]}</strong>
+        </div>
+      ))}
+      <p className="ref-call" aria-live="polite">
+        {done ? `🏆 ${bout.names[bout.winner]} wins! ${bout.names[1 - bout.winner]} is out of feathers and takes a seat.` : lastMove ? `${bout.names[1 - lastMove.target]}: ${lastMove.line}` : 'Ding ding! Round one!'}
+      </p>
     </div>
   )
 }

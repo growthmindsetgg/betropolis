@@ -1,4 +1,5 @@
 import { useEffect, useReducer } from 'react'
+import { ALL_IN_MIN } from './arena'
 
 export type TraitId = 'gambler' | 'hustler' | 'analyst' | 'baller'
 export type Hair = 'short' | 'long' | 'buzz' | 'curly' | 'bun'
@@ -36,12 +37,16 @@ export interface Player {
   achievements?: Record<string, number> // id -> unlocked at (ms)
   ledger?: Record<string, BetRec[]> // market key -> bets with the crowd price you paid (BetOS)
   feats?: Record<string, number> // one-off feats seen at settlement: contrarian, diamond, exit_liq
-  fainted?: { at: number; fee: number }
-  arena?: { day: number; net: number; bets: number } // today's Arena play, for the daily loss limit // set when hunger hit 0; the clinic screen shows it once
+  fainted?: { at: number; fee: number } // set when hunger hit 0; the clinic screen shows it once
+  arena?: { day: number; net: number; bets: number } // today's Arena play, for the daily loss limit
+  arenaBets?: ArenaBet[] // stakes already taken, paid out when their live event ends
 }
 
 /** One bet with the crowd price of your side when you bought (0..1), and the lowest it has been seen since. */
 export interface BetRec { side: 'yes' | 'no'; price: number; low: number; at: number }
+
+/** A bet on a live Arena event (see game/arena.ts). */
+export interface ArenaBet { id: string; pick: number; stake: number; allIn: boolean }
 
 export interface Shift {
   lastDay: number // UTC day of the last daily shift (-1 = never)
@@ -230,7 +235,8 @@ type Action =
   | { type: 'reset' }
   | { type: 'sell'; kind: ItemKind; id: string }
   | { type: 'woke' }
-  | { type: 'wager'; stake: number; payout: number; now: number }
+  | { type: 'arenaBet'; id: string; start: number; pick: number; stake: number; now: number }
+  | { type: 'arenaSettle'; id: string; payout: number; now: number }
   | { type: 'bet'; key: string; side: 'yes' | 'no'; price: number; now: number }
   | { type: 'seen'; key: string; yes: number }
   | { type: 'settled'; key: string; won: boolean; winner: 'yes' | 'no'; now: number }
@@ -363,16 +369,24 @@ function reducer(s: Player | null, a: Action): Player | null {
       delete ledger[a.key]
       return { ...s, feats, ledger }
     }
-    case 'wager': {
-      // an Arena bet, settled at once: BPOL only, never SOL; the limits live in arenaLimit()
+    case 'arenaBet': {
+      // the stake leaves your balance the moment you bet, so walking out never dodges a loss
       if (!s || a.stake <= 0 || a.stake > s.cash || arenaLimit(s, a.now).left < a.stake) return s
+      if (a.now >= a.start || s.arenaBets?.some((b) => b.id === a.id)) return s // closed, or one bet per event
       const day = utcDay(a.now)
       const prev = s.arena?.day === day ? s.arena : { day, net: 0, bets: 0 }
-      const allIn = a.stake >= Math.floor(s.cash)
+      const bet: ArenaBet = { id: a.id, pick: a.pick, stake: a.stake, allIn: a.stake >= ALL_IN_MIN && a.stake >= Math.floor(s.cash) }
+      return { ...s, cash: s.cash - a.stake, arenaBets: [...(s.arenaBets ?? []), bet], arena: { day, net: prev.net - a.stake, bets: prev.bets + 1 } }
+    }
+    case 'arenaSettle': {
+      const bet = s?.arenaBets?.find((b) => b.id === a.id)
+      if (!s || !bet) return s
       const feats = { ...s.feats }
-      if (allIn && a.payout > 0) feats.all_in ??= a.now
-      if (allIn && a.payout <= 0) feats.rugged ??= a.now
-      return { ...s, cash: s.cash - a.stake + a.payout, feats, arena: { day, net: prev.net + a.payout - a.stake, bets: prev.bets + 1 } }
+      if (bet.allIn && a.payout > 0) feats.all_in ??= a.now
+      if (bet.allIn && a.payout <= 0) feats.rugged ??= a.now
+      const day = utcDay(a.now)
+      const arena = s.arena?.day === day ? { ...s.arena, net: s.arena.net + a.payout } : s.arena // a win from yesterday's bet doesn't refill today's limit
+      return { ...s, cash: s.cash + a.payout, feats, arena, arenaBets: s.arenaBets!.filter((b) => b.id !== a.id) }
     }
     case 'woke':
       return s && { ...s, fainted: undefined }

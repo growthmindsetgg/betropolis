@@ -548,3 +548,15 @@ legend { font-weight: 800; font-size: 0.9rem; margin-bottom: 0.15rem; }
 .arena-result { margin: 0; padding: .6rem .8rem; border: 3px solid var(--ink); border-radius: 8px; font-weight: 800; }
 .arena-result.win { background: #b8f5c9; } .arena-result.lose { background: #ffd0d8; }
 @media (prefers-reduced-motion: reduce) { .horse .gallop, .rooster, .poof { animation: none !important; } }
+.live-dot { display: inline-block; background: #e2483d; color: #fff; font-weight: 800; font-size: .7rem; padding: 0 .4rem; border-radius: 4px; animation: livepulse 1s ease-in-out infinite; font-style: normal; }
+@keyframes livepulse { 50% { opacity: .55; } }
+.arena-tabs em { font-style: normal; font-size: .8rem; margin-left: .3rem; opacity: .85; }
+.stage-arena { display: grid; gap: .5rem; }
+.stage-head { display: flex; align-items: center; gap: .5rem; font-weight: 800; }
+.stage-idle { text-align: center; padding: 1.4rem; border: 3px dashed var(--ink); border-radius: 10px; background: #fff7e0; }
+.stage-idle .podium { font-size: 2.6rem; }
+.bet-card { border: 3px solid var(--ink); border-radius: 10px; padding: .8rem; background: #fff; display: grid; gap: .6rem; }
+.bet-card h3 { margin: 0; }
+.ref-call-line { margin: .3rem 0 0; font-weight: 800; text-align: center; }
+.corner.out .rooster { rotate: 80deg; translate: 0 18px; opacity: .7; animation: none; }
+.meta.mine { color: #9945ff; font-weight: 800; }
