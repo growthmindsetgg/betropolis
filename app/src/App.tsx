@@ -3,8 +3,7 @@ import { onChainReady } from './chain/config'
 import { resetSim, SimClient } from './chain/sim'
 import type { ChainClient } from './chain/types'
 import { connectWallet, InjectedWallet } from './chain/wallet'
-import { Avatar } from './game/Avatar'
-import { ACHIEVEMENTS, CENTRE_RANK, HUNGRY, isFed, itemValue, Player, rivalsNow, TRAITS, usePlayer } from './game/state'
+import { ACHIEVEMENTS, CENTRE_RANK, itemValue, Player, rivalsNow, usePlayer } from './game/state'
 import { CARRY_KEY, carryFrom } from './screens/Creator'
 import { PENDING_KEY } from './game/bpol'
 import { typing } from './game/input'
@@ -22,6 +21,7 @@ import { Markets } from './screens/Markets'
 const Exchange = lazy(() => import('./screens/Exchange'))
 import { Bar, Centre, Clothing, Dealership, Leaderboard, Row } from './screens/Places'
 import { Room } from './screens/Room'
+import { Hud } from './screens/Hud'
 
 type Screen = 'room' | 'city' | Place
 
@@ -138,53 +138,32 @@ export default function App() {
   const leave = () => setScreen('city')
 
   return (
-    <div className="app">
-      <header className="hud">
-        <div className="hud-me">
-          <Avatar look={player.look} size={44} />
-          <div>
-            <strong>{player.name}</strong>
-            <span>{TRAITS[player.trait].name}</span>
-          </div>
-        </div>
-        <div className="hud-stat"><span>BPOL</span><strong>{player.cash.toLocaleString()}</strong></div>
-        <button className="btn small primary" onClick={() => setExchange(true)} title="Buy BPOL with SOL">+ BPOL</button>
-        <div className="hud-stat"><span>Rank</span><strong>#{rank}</strong></div>
-        <div className="hud-stat"><span>Streak</span><strong>{player.stats.streak}</strong></div>
-        <button className={`hud-hunger${(player.hunger ?? 80) < HUNGRY ? ' low' : ''}${isFed(player) ? ' fed' : ''}`} onClick={() => setBag('food')} title="Hunger: open your food">
-          <span>{(player.hunger ?? 80) < HUNGRY ? 'Brain fog' : isFed(player) ? 'Fed' : 'Hunger'}</span>
-          <i><b style={{ width: `${Math.round(player.hunger ?? 80)}%` }} /></i>
-        </button>
-        <button className="btn small" onClick={() => setBag('wear')} title="Your bag (I)">🎒 Bag</button>
-        <span className="grow" />
-        {wallet ? (
-          <span className="mode devnet">{wallet.name} · {wallet.provider.publicKey.toBase58().slice(0, 4)}… · devnet</span>
-        ) : (
-          <button className="btn small" onClick={connect}>Connect wallet</button>
-        )}
-        <button
-          className="btn small ghost"
-          onClick={() => {
-            const bal = Math.floor(player.cash).toLocaleString()
-            if (
-              confirm(
-                `Start over with a new character?
+    <div className="app game">
+      <Hud
+        player={player}
+        rank={rank}
+        walletLabel={wallet ? `${wallet.provider.publicKey.toBase58().slice(0, 4)}… devnet` : null}
+        onConnect={connect}
+        onBuy={() => setExchange(true)}
+        onBag={(t) => setBag(t)}
+        onNewCharacter={() => {
+          const bal = Math.floor(player.cash).toLocaleString()
+          if (
+            confirm(
+              `Start over with a new character?
 
 Your look, trait, clothes, car, food and stats on this device will be erased.
 
 Your ${bal} BPOL (including any you bought with SOL) carries over to the new character, and so do your trophies and today's shift. You do not get another starting 2,000 BPOL or trophy rewards again.`,
-              )
-            ) {
-              localStorage.setItem(CARRY_KEY, JSON.stringify(carryFrom(player)))
-              resetSim()
-              dispatch({ type: 'reset' })
-              setScreen('room')
-            }
-          }}
-        >
-          New character
-        </button>
-      </header>
+            )
+          ) {
+            localStorage.setItem(CARRY_KEY, JSON.stringify(carryFrom(player)))
+            resetSim()
+            dispatch({ type: 'reset' })
+            setScreen('room')
+          }
+        }}
+      />
       {walletErr && <p className="toast bad" role="alert">{walletErr}</p>}
 
       <main className="stage">
