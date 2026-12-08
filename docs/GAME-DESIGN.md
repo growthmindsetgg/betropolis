@@ -36,7 +36,7 @@ A feature that does not do one of these three is cut.
 - In range (under 3 m) or under the mouse: the door gets a gold outline and glow, and a prompt "E Enter Threads" appears above it. Locked doors glow red and show what unlocks them.
 - Click a door from anywhere: you **walk there**, you do not teleport. Any movement key cancels.
 - Entering: the door swings open, warm light spills out, a circle wipe in the shop's colour (under 1 s). Leaving puts you on the mat facing the street.
-- Inside, for now, the shop opens as a panel sliding over the frozen, blurred city. Next, The Dive, Threads and the casino become small 3D interiors you walk around in.
+- Inside, for now, the shop opens as a panel sliding over the frozen, blurred city. Next, every place becomes a small room you walk into and a shopkeeper you talk to: see `docs/WALK-IN-PLACES.md`.
 
 ### Home
 - You spawn in the open living room, not wedged by the door, and the first prompt is never "go outside".
