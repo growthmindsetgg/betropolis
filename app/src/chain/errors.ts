@@ -41,7 +41,7 @@ export function friendlyMessage(e: unknown): string {
   if (named >= 0) return BET_ERRORS[6000 + named]
 
   if (x?.code === 4001 || /user rejected|rejected the request|request rejected|user denied|denied by the user|cancelled|canceled|declined/i.test(m)) return 'You cancelled in your wallet.'
-  if (/no record of a prior credit|insufficient (funds|lamports)|custom program error: 0x1\b|AccountNotFound/i.test(m)) return NO_SOL
+  if (/no record of a prior credit|insufficient (funds|lamports)|custom program error: 0x1\b|AccountNotFound|InvalidAccountForFee/i.test(m)) return NO_SOL
   if (/block ?height exceeded|blockhash not found|has expired|TransactionExpired/i.test(m)) return 'The transaction expired before it landed (devnet was slow). Please try again.'
   if (/was not confirmed in|timed? ?out/i.test(m)) return 'Devnet is slow: the transaction may still land. Check again in a minute before retrying.'
   if (/429|too many requests|rate.?limit/i.test(m)) return 'Solana devnet is rate-limiting us. Wait a few seconds and try again.'
