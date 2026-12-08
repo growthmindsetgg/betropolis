@@ -4,6 +4,7 @@ import { IsoView } from '../iso/engine'
 import { buildHouse } from '../iso/house'
 import type { HouseSpot, HouseWorld } from '../iso/houseTypes'
 import { animateWalk, character, CharacterRig } from '../iso/models'
+import { attachHuman, driveHuman } from '../iso/glbCharacter'
 import { navGrid } from '../iso/nav'
 import { Dispatch, Player, shiftStatus } from '../game/state'
 import { axes, CLICK_SLOP, MOVE_CODES, typing } from '../game/input'
@@ -79,6 +80,7 @@ export function Room({ player, openPC, goOutside, openInventory, paused = false 
 
     const me = character(player.look) as CharacterRig
     v.scene.add(me)
+    attachHuman(me, player.look)
     // soft key light that follows the player so they read clearly against the glossy room
     const keyLight = new THREE.PointLight(0xfff2e0, 4, 6, 2)
     v.scene.add(keyLight)
@@ -257,6 +259,7 @@ export function Room({ player, openPC, goOutside, openInventory, paused = false 
       const sp = Math.hypot(vel.x, vel.z)
       if (sp > 0.3) facing = lerpAngle(facing, Math.atan2(vel.x, vel.z), 1 - Math.exp(-dt * 14))
       animateWalk(me, sp > 0.3, dt * (sp / WALK) * 0.9)
+      driveHuman(me, sp, dt, WALK * 0.9, WALK * 1.8)
       me.position.set(pos.x, Math.abs(Math.sin(t * 2)) * (sp > 0.3 ? 0 : 0.015), pos.z)
       me.rotation.y = facing
       keyLight.position.set(pos.x + 0.8, 3.6, pos.z + 0.8)

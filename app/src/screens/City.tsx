@@ -8,6 +8,7 @@ import { IsoView } from '../iso/engine'
 import { hdify } from '../iso/hdify'
 import { cityDaylight } from '../iso/sky'
 import { animateWalk, character, CharacterRig, setSeated } from '../iso/models'
+import { attachHuman, driveHuman } from '../iso/glbCharacter'
 import { navGrid } from '../iso/nav'
 import { axes, CLICK_SLOP, MOVE_CODES, typing } from '../game/input'
 
@@ -140,6 +141,7 @@ export function City({ player, centreUnlocked, enter, active = true }: { player:
     const me = character(player.look) as CharacterRig
     hdify(me, v.renderer)
     v.scene.add(me)
+    attachHuman(me, player.look) // the animated CC0 human replaces the procedural meshes once loaded
     const start = returnTo ?? world.spawn // last door used (home's door once you come out of your room)
     const pos = new THREE.Vector3(start.x, 0, start.z)
     const vel = new THREE.Vector3()
@@ -486,6 +488,7 @@ export function City({ player, centreUnlocked, enter, active = true }: { player:
         const sp = Math.hypot(vel.x, vel.z)
         if (sp > 0.5) facing = lerpAngle(facing, Math.atan2(vel.x, vel.z), 1 - Math.exp(-dt * 14))
         animateWalk(me, sp > 0.5 && pos.y === 0, dt * (sp / WALK))
+        driveHuman(me, pos.y === 0 ? sp : 0, dt, WALK, SPRINT)
         me.position.set(pos.x, 0.04 + pos.y, pos.z)
         me.rotation.y = facing
         // camera drifts behind the player while they run forward
