@@ -11,6 +11,7 @@ import { typing } from './game/input'
 import { BagTab, Inventory } from './screens/Inventory'
 import { CornerMart, WagieBurger } from './screens/Food'
 import { Arena } from './screens/Arena'
+import { StockExchange } from './screens/StockExchange'
 import { LIVE, parseEvent, resultFor } from './game/arena'
 import { preloadHumans } from './iso/glbCharacter'
 
@@ -172,6 +173,7 @@ Your ${bal} BPOL (including any you bought with SOL) carries over to the new cha
             {screen === 'burger' && <WagieBurger player={player} dispatch={dispatch} onLeave={leave} />}
             {screen === 'mart' && <CornerMart player={player} dispatch={dispatch} onLeave={leave} />}
             {screen === 'arena' && <Arena player={player} dispatch={dispatch} onLeave={leave} />}
+            {screen === 'exchange' && <StockExchange client={client} paused={pc || !!bag || exchange} openMarkets={() => setPc(true)} onLeave={leave} />}
           </div>
         )}
       </main>

@@ -11,6 +11,7 @@ import {
   applyNight, collapsePlain, facadeOf, FacadeKind, glowMat, glowsAtNight, hipRoof, lamps, palms, pbox, plainMat, rocks, roundTrees, signBoard, slab, Spot, wind,
 } from './cityKit'
 import { waterNormals } from './hdify'
+import { EXCHANGE_DOOR, stockExchange } from './exchangeBuilding'
 import { coast, groundHeight, hillHeight, isGround, isHill, ISLETS, seaMesh, terrainMesh } from './island'
 import { bakeStatic, box, pixelTex, rng } from './kit'
 import { animateWalk, car, CharacterRig } from './models'
@@ -681,9 +682,13 @@ export function buildCityWorld(centreUnlocked: boolean): CityWorld {
     roofSign('Betropolis', '#1d1b3a', '#ffd166', 61, t - 1.6, -37.6, 6.4, 1.6, 0) // front edge of the setback roof, clear of the crown block
     tower(78, -45, 12, 10, 20, 'glassBlue', { podium: true, crown: ROOFS[3] })
     tower(78, -30.5, 12, 6, 12, 'glassTeal', { crown: ROOFS[3] })
-    // sculpture plaza
-    add(pbox(2.4, 0.6, 2.4, plainMat(STONE, 0.8), 61, Y_G, -30), pbox(1.4, 1.4, 1.4, plainMat(RED, 0.3, 0.6), 61, Y_G + 0.6, -30), pbox(1, 1, 1, plainMat(YELLOW, 0.3, 0.6), 61.3, Y_G + 2, -30.2))
-    solidC(61, -30, 2.4, 2.4)
+    // the Stock Exchange (stands where the sculpture plaza was): portico, LED ticker, bull on the steps
+    const sx = stockExchange()
+    const sxDoor = place(sx.group, 61, -30.5, 'S', sx.w, sx.d) // door (61, -25.2)
+    solidC(61 + sx.bull.x, -30.5 + sx.bull.z, sx.bull.w, sx.bull.d, 0.1)
+    solidC(61, -30.5 + 3.6, sx.w, 0.9, 0) // the columns stand a little proud of the footprint
+    // the doorway is on the front wall behind the columns, so the glowing frame sits further back than the stand point
+    lot('exchange', 'Stock Exchange', sxDoor, 61, Y_G + 13.2, -30.5, sx.d / 2 + 1.8 - 3.0, EXCHANGE_DOOR.w, EXCHANGE_DOOR.h + 0.4)
     for (const [x, z] of [[22.5, -38], [22.5, -48], [69, -32], [53.5, -27.5]] as const) add(planter(x, z)), solidC(x, z, 1.8, 1.8, 0)
   }
 
@@ -1233,7 +1238,7 @@ const CAR_HZ = 1.8
 /** Returns a list of problems (empty = OK): lots, spawn and car spots vs land, blockers and reachability. */
 export function validateWorld(world: CityWorld): string[] {
   const out: string[] = []
-  const ids: Place[] = ['home', 'clothing', 'dealership', 'bar', 'centre', 'leaderboard', 'burger', 'mart', 'arena']
+  const ids: Place[] = ['home', 'clothing', 'dealership', 'bar', 'centre', 'leaderboard', 'burger', 'mart', 'arena', 'exchange']
   for (const id of ids) if (!world.lots.some((l) => l.id === id)) out.push(`missing lot: ${id}`)
   const hit = (x0: number, x1: number, z0: number, z1: number) => world.blockers.find((b) => x1 > b.x0 && x0 < b.x1 && z1 > b.z0 && z0 < b.z1)
   const point = (name: string, x: number, z: number) => {
