@@ -4,6 +4,7 @@ import { CARS, Player } from '../game/state'
 import type { CityWorld, Lot, OBB, Place } from '../iso/cityTypes'
 import { buildCityWorld } from '../iso/cityWorld'
 import { bakedCar, carHalf, type CarSeat } from '../iso/props'
+import { carsReady, driveCar } from '../iso/carGLB'
 import { boxBox, circleBox, circleCircle, WallGrid, type Push } from '../iso/collide'
 import { IsoView } from '../iso/engine'
 import { hdify } from '../iso/hdify'
@@ -66,7 +67,7 @@ export function City({ player, centreUnlocked, enter, active = true }: { player:
     // wait for the web fonts too: shop signs are painted into textures with them
     let id = 0
     let live = true
-    Promise.race([document.fonts.ready, new Promise((r) => setTimeout(r, 1500))]).then(() => {
+    Promise.race([Promise.all([document.fonts.ready, carsReady()]), new Promise((r) => setTimeout(r, 1500))]).then(() => {
       if (live) id = window.setTimeout(() => setBuilt(worldFor(centreUnlocked)), 50)
     })
     return () => {
@@ -328,6 +329,7 @@ export function City({ player, centreUnlocked, enter, active = true }: { player:
         if (!spot) return
         pos.copy(spot)
         driving.speed = 0
+        driveCar(m, 0, 0.016, { brake: false }) // brake lights off once parked
         driving = null
         v.scene.add(me) // takes the driver out of the car's group
         setSeated(me, false)
@@ -519,7 +521,8 @@ export function City({ player, centreUnlocked, enter, active = true }: { player:
           c.speed *= -0.25
         } else if (person) c.speed = 0
         else m.position.set(nx, 0.04, nz)
-        m.rotation.z = THREE.MathUtils.lerp(m.rotation.z, ix * grip * 0.05, 0.2) // body roll
+        // wheels spin and steer, body rolls and pitches, brake lights on when braking or pushing against the motion
+        driveCar(m, c.speed, dt, { steer: -ix, brake: keys.has('Space') || (throttle !== 0 && Math.abs(c.speed) > 0.5 && Math.sign(throttle) !== Math.sign(c.speed)) })
         pos.set(m.position.x, 0, m.position.z)
         facing = m.rotation.y
         if (!dragging && performance.now() - lastDrag > 1200) camYaw = lerpAngle(camYaw, m.rotation.y + (c.speed < -1 ? 0 : Math.PI), 1 - Math.exp(-dt * 4))

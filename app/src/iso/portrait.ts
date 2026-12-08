@@ -4,6 +4,7 @@ import * as THREE from 'three'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
 import type { HatId, Look } from '../game/state'
 import { attachHuman } from './glbCharacter'
+import { carLoaded } from './carGLB'
 import { car, character, hatOnly } from './models'
 
 let r: THREE.WebGLRenderer | null = null
@@ -84,8 +85,10 @@ export function carImage(carId: string) {
   const k = 'car' + carId
   let u = cache.get(k)
   if (!u) {
+    // the real GLB car once its model is in (car() falls back to the box car); only the real one is cached
+    const real = carLoaded(carId)
     u = shoot(car(carId), 72, 44, 3.2, 0.7, 0.9, 0.45)
-    cache.set(k, u)
+    if (real) cache.set(k, u)
   }
   return u
 }
