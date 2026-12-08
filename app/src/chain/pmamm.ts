@@ -8,6 +8,7 @@ import { getAssociatedTokenAddressSync, TOKEN_PROGRAM_ID } from '@solana/spl-tok
 import { Connection, PublicKey } from '@solana/web3.js'
 import { marketState, minOutput, quoteSwap } from './pmammMath'
 import type { InjectedWallet } from './wallet'
+import { friendlyMessage } from './errors'
 
 export const PM_PROGRAM = new PublicKey('GV1FMGHRYBjQLaghE5fnGuYCuCcpdt3GD5xEX3TwN16y')
 export const MUSDC = new PublicKey('3WQ8hCqTNwjrh8WzE2XyoZoUrd1miPcwWfMkmFPUMEWZ')
@@ -171,9 +172,9 @@ function signer(wallet: InjectedWallet) {
 function friendly(e: unknown): Error {
   const m = (e as Error)?.message || String(e)
   if (/6007|SlippageExceeded/.test(m)) return new Error('Price moved before your bet landed. Try again.')
-  if (/insufficient|0x1\b/i.test(m)) return new Error('Not enough mUSDC or devnet SOL. Use the faucet first.')
-  if (/User rejected|rejected the request/i.test(m)) return new Error('You cancelled in your wallet.')
-  return new Error(m.length > 180 ? m.slice(0, 180) + '…' : m)
+  // SPL token program: custom error 0x1 is "insufficient funds" (not enough mUSDC)
+  if (/insufficient funds|custom program error: 0x1\b/i.test(m) && !/lamports|prior credit/i.test(m)) return new Error('Not enough mUSDC (or devnet SOL for fees). Use the faucets first.')
+  return new Error(friendlyMessage(e))
 }
 
 /** Buy YES or NO with mUSDC. Returns tokens received (each pays 1 mUSDC if it wins). */
