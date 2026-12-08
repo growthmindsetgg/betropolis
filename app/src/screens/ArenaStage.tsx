@@ -239,8 +239,8 @@ export function ArenaStage({ view, bets, onWindow, onDoor }: { view: StageView; 
     k.box(114, 0.25, 0.15, 0, 12.2, gz + 0.9, '#ff3fa4', 'glow')
     for (const x of [-54, -27, 0, 27, 54]) k.box(0.5, 12.5, 0.5, x, 6.25, gz - 13.5, '#f6f2ea')
     // the big screen in the infield, and floodlight towers
-    k.box(25, 10.8, 0.7, 0, 9.6, -3.4, '#1d1b3a', 'gloss')
-    for (const x of [-8, 8]) k.box(0.8, 5, 0.8, x, 2.5, -3.6, '#2f4470', 'gloss')
+    k.box(25, 10.8, 0.7, 0, 11.1, -3.4, '#1d1b3a', 'gloss')
+    for (const x of [-8, 8]) k.box(0.8, 6.5, 0.8, x, 3.25, -3.6, '#2f4470', 'gloss')
     for (const [x, z] of [[-70, -42], [70, -42], [-70, 32], [70, 32]]) {
       k.add(new THREE.CylinderGeometry(0.35, 0.6, 26, 8), '#b9b4aa', 'gloss', new THREE.Matrix4().makeTranslation(x, 13, z))
       k.add(new THREE.BoxGeometry(6, 3, 0.6), night ? '#fff3da' : '#e9e6df', 'glow', new THREE.Matrix4().lookAt(new THREE.Vector3(x, 26, z), new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 1, 0)).setPosition(x, 26.5, z))
@@ -288,7 +288,7 @@ export function ArenaStage({ view, bets, onWindow, onDoor }: { view: StageView; 
     // ---------- screens ----------
     const big = canvasTex(640, 256)
     const bigScreen = new THREE.Mesh(new THREE.PlaneGeometry(24, 9.6), new THREE.MeshBasicMaterial({ map: big.tex, toneMapped: false }))
-    bigScreen.position.set(0, 9.6, -3.0)
+    bigScreen.position.set(0, 11.1, -3.0)
     const odds = canvasTex(320, 160)
     const oddsScreen = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 1.8), new THREE.MeshBasicMaterial({ map: odds.tex, toneMapped: false }))
     oddsScreen.position.set(bx - 0.08, FLOOR + 4.0, 46)
@@ -881,8 +881,8 @@ export function ArenaStage({ view, bets, onWindow, onDoor }: { view: StageView; 
       const v = viewRef.current
       let wantFov = 42
       if (v === 'window') {
-        wantPos.set(10.2, FLOOR + 2.55, 46.8)
-        wantLook.set(LUCKY.x, FLOOR + 1.75, LUCKY.z)
+        wantPos.set(10.4, FLOOR + 2.55, 47.9)
+        wantLook.set(LUCKY.x, FLOOR + 1.75, LUCKY.z + 1.7) // Lucky left of centre, clear of the bet panel
         wantFov = 40
       } else if (v === 'door') {
         wantPos.set(-11, FLOOR + 2.4, 46.5)
@@ -890,7 +890,7 @@ export function ArenaStage({ view, bets, onWindow, onDoor }: { view: StageView; 
         wantFov = 45
       } else if (focusRumble) {
         // lean over the rail and look down into the ring
-        wantPos.set(0, FLOOR + 3.4, RAIL_Z + 1.7)
+        wantPos.set(0, FLOOR + 3.6, RAIL_Z + 1.0)
         wantLook.set(RING.x, 0.8, RING.z)
         wantFov = live ? 34 : 40
       } else if (raceLive && dist && horses.length) {
@@ -931,8 +931,8 @@ export function ArenaStage({ view, bets, onWindow, onDoor }: { view: StageView; 
       renderer.domElement.removeEventListener('pointermove', onMove)
       lucky.traverse((o) => {
         const mesh = o as THREE.Mesh
+        // materials are Lucky's own clones; the skinned geometry is shared with the city's cached models, so keep it
         if (mesh.isMesh) {
-          mesh.geometry?.dispose()
           ;(Array.isArray(mesh.material) ? mesh.material : [mesh.material]).forEach((mm) => mm.dispose())
         }
       })

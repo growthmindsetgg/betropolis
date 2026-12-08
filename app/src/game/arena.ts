@@ -144,7 +144,7 @@ export function raceDistances(race: Race, t: number) {
   const k = Math.min(1, t / RACE_RUN)
   const after = Math.max(0, t - RACE_RUN) * (LIVE / 1000) // seconds past the winner's finish
   return race.finish.map((f, i) => {
-    const g = 0.16 * (1 - 1 / f) // how far behind at the post, as a share of the race
+    const g = 0.07 * (1 - 1 / f) // how far behind at the post, as a share of the race
     const surge = 0.007 * Math.sin(k * 9 + race.wobble[i]) * Math.sin(Math.PI * k)
     let d = RACE_DIST * (k - g * k * k + surge)
     if (after > 0) {

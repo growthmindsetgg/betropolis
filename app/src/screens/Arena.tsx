@@ -16,6 +16,7 @@ const ArenaStage = lazy(() => import('./ArenaStage').then((m) => ({ default: m.A
 const COOLDOWN_MS = 3000
 const CHIPS = [10, 50, 100, 250, 500]
 const LENGTH = 2.4 // metres in a horse's length
+const PHOTO = 1.8 // closer than this at the post goes to the photo
 const fmt = (n: number) => Math.round(n).toLocaleString()
 const clock = (ms: number) => {
   const s = Math.max(0, Math.ceil(ms / 1000))
@@ -56,7 +57,11 @@ function callFor(p: Programme, mine?: number): string {
     const { r, d, order, finishGap, lap } = raceState(e.id, p.t)
     const n = (i: number) => HORSES[i].name
     if (p.t < 0.035) return "And they're off! The Neon Cup is under way!"
-    if (p.t >= RACE_RUN) return finishGap < LENGTH ? `Photo finish… it's ${n(r.winner)} by ${margin(finishGap)}!` : `${n(r.winner)} wins the Neon Cup by ${margin(finishGap)}!`
+    if (p.t >= RACE_RUN) {
+      const photo = finishGap < PHOTO
+      if (photo && (p.t - RACE_RUN) * (LIVE / 1000) < 3.5) return "They hit the line together! It's a photo finish…"
+      return photo ? `The photo says ${n(r.winner)} by ${margin(finishGap)}!` : `${n(r.winner)} wins the Neon Cup by ${margin(finishGap)}!`
+    }
     const [a, b] = order
     const gap = (d[a] - d[b]) / LENGTH
     if (d[a] > RACE_DIST - 140) return `Into the home straight! ${n(a)} from ${n(b)}, the crowd is on its feet!`
@@ -196,7 +201,7 @@ export function Arena({ player, dispatch, onLeave }: { player: Player; dispatch:
     if (e.game === 'race') {
       const { finishGap } = raceState(e.id, prog.t)
       const after = (prog.t - RACE_RUN) * (LIVE / 1000)
-      banner = finishGap < LENGTH && after < 3.5 ? { title: 'PHOTO FINISH', sub: 'The judges are looking at the picture…', tone: 'photo' } : { title: `${name.toUpperCase()} WINS`, sub: `#${res.winner + 1} by ${margin(finishGap)} · paid ${res.odds[res.winner].toFixed(2)}x${mineWon}`, tone: 'win' }
+      banner = finishGap < PHOTO && after < 3.5 ? { title: 'PHOTO FINISH', sub: 'The judges are looking at the picture…', tone: 'photo' } : { title: `${name.toUpperCase()} WINS`, sub: `#${res.winner + 1} by ${margin(finishGap)} · paid ${res.odds[res.winner].toFixed(2)}x${mineWon}`, tone: 'win' }
     } else banner = { title: 'KNOCKOUT!', sub: `${name} wins · paid ${res.odds[res.winner].toFixed(2)}x${mineWon}`, tone: 'win' }
   }
 
