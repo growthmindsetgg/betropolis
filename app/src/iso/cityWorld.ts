@@ -22,6 +22,8 @@ const ST = [-58, -20, 20, 58] // street centre lines (z); ±58 is the coastal ri
 const RH = 3.5 // road half width (two 3.5 lanes)
 const KERB = RH + 1.1 // lamps / palms sit 1.1 back from the kerb
 const Y_G = 0.1 // sidewalk / block ground top
+const SHOP_DOOR_W = 1.4 // the door on small shops (shop()); their lots use the same size for the glowing frame
+const SHOP_DOOR_H = 2.4
 const Y_ROAD = 0.04
 const BX: [number, number][] = [[-86, -52], [-40, -6], [6, 40], [52, 86]] // block x ranges (columns C0..C3)
 const BZ: [number, number][] = [[-52, -26], [-14, 14], [26, 52]] // block z ranges (rows R0..R2)
@@ -336,7 +338,7 @@ export function buildCityWorld(centreUnlocked: boolean): CityWorld {
     s.add(fbox(w, h, d, facadeOf(f), 0, 0, 0))
     s.add(fbox(w - 0.6, 3, 0.12, facadeOf('store'), 0, 0, d / 2 + 0.06, false))
     s.add(pbox(w + 0.4, 0.35, d + 0.4, plainMat(roof, 0.6), 0, h, 0))
-    s.add(pbox(1.4, 2.4, 0.14, DOORM, 0, 0, d / 2 + 0.13, false))
+    s.add(pbox(SHOP_DOOR_W, SHOP_DOOR_H, 0.14, DOORM, 0, 0, d / 2 + 0.13, false))
     const am = plainMat(awn, 0.65)
     s.add(pbox(w - 0.4, 0.14, 1.4, am, 0, 2.85, d / 2 + 0.7), pbox(w - 0.4, 0.35, 0.08, am, 0, 2.55, d / 2 + 1.4, false))
     s.add(signBoard(text, bg, Math.min(w - 1, text.length * 0.8 + 1.4), 0.9, 0, 3.25, d / 2 + 0.12))
@@ -455,7 +457,8 @@ export function buildCityWorld(centreUnlocked: boolean): CityWorld {
   add(slab('paver', 2.5, Y_G, 123, -96.75, 0, 0), slab('paver', 2.5, Y_G, 123, 96.75, 0, 0))
 
   // ======================= gameplay lots =======================
-  const lot = (id: Place, label: string, door: { x: number; z: number }, lx: number, ly: number, lz: number, back = 1.8, w = 2, h = 2.8) => {
+  const lot = (id: Place, label: string, door: { x: number; z: number }, lx: number, ly: number, lz: number, back = 1.8, w = 1.8, h = 2.6) => {
+    // w and h are the real doorway, so the glowing frame hugs it (landmark doors are 1.8 x 2.6 m)
     // the doorway sits on the wall, `back` metres behind the spot where you stand to enter
     const len = Math.hypot(door.x - lx, door.z - lz) || 1
     const dx = (door.x - lx) / len
@@ -627,7 +630,7 @@ export function buildCityWorld(centreUnlocked: boolean): CityWorld {
     roofSign('Yes or No?', '#ff6b57', '#ffffff', -79, t1, -33, 7, 2.4, 0)
     apt(-62, -45, 15, 10, 12, 'mint', ROOFS[2])
     const arena = shop(-62, -30, 'S', 12, 6, 4.5, 'pink', ROOFS[1], 'The Arena', '#9945ff', 0xff4fd8)
-    lot('arena', 'The Arena', arena, -62, Y_G + 6, -30)
+    lot('arena', 'The Arena', arena, -62, Y_G + 6, -30, 1.8, SHOP_DOOR_W, SHOP_DOOR_H)
     add(pbox(12.5, 0.12, 0.12, glowMat(0xc06bff, 3.5, 0.6), -62, Y_G + 4.75, -26.75, false))
     tree(-56, -37.5)
     tree(-67.5, -37.5)
@@ -635,9 +638,9 @@ export function buildCityWorld(centreUnlocked: boolean): CityWorld {
     roofSign('BTC 100K?', '#1d1b3a', '#ffd166', -32, t2, -40, 8, 2.4, 0)
     apt(-15, -44, 12, 12, 14, 'orange', ROOFS[1])
     const mart = shop(-31, -30, 'S', 12, 6, 4.5, 'mint', ROOFS[2], 'Corner Mart', '#2f8f5b', 0xffd166)
-    lot('mart', 'Corner Mart', mart, -31, Y_G + 6, -30)
+    lot('mart', 'Corner Mart', mart, -31, Y_G + 6, -30, 1.8, SHOP_DOOR_W, SHOP_DOOR_H)
     const wagie = shop(-15, -30, 'S', 12, 6, 4.5, 'yellow', ROOFS[3], 'Wagie Burger', '#e2483d', 0xffc21a)
-    lot('burger', 'Wagie Burger', wagie, -15, Y_G + 6, -30)
+    lot('burger', 'Wagie Burger', wagie, -15, Y_G + 6, -30, 1.8, SHOP_DOOR_W, SHOP_DOOR_H)
   }
 
   // ---- C2R0 / C3R0: downtown ----
@@ -712,7 +715,7 @@ export function buildCityWorld(centreUnlocked: boolean): CityWorld {
     c2.rotation.y = -0.7
     s.add(c1, c2, pbox(4, 0.1, 4, plainMat(0xdedede, 0.3, 0.5), -3, 0.12, 0, false))
     const door = place(s, 15, 40, 'N', W, D, 1.6) // door (15, 33.4)
-    lot('dealership', 'Motors', door, 15, Y_G + 9.6, 40, 1.6)
+    lot('dealership', 'Motors', door, 15, Y_G + 9.6, 40, 1.6, 2.4, 2.6) // the opening between the glass frame posts
     apt(15, 48.5, 13, 4.5, 8, 'white', ROOFS[2], -1, false)
     add(slab('lot', 16, 0.13, 8, 15, 0, 30.5))
     staticCar('suv', 19.5, 30, 0.5, 0.13)

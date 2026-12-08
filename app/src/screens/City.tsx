@@ -102,14 +102,15 @@ export function City({ player, centreUnlocked, enter, active = true }: { player:
       g.position.set(e.x, 0.1, e.z)
       g.rotation.y = e.rotY
       const glow = new THREE.MeshBasicMaterial({ color: new THREE.Color(locked ? 0xff4d4d : 0xffd166), transparent: true, opacity: 0, toneMapped: false, depthWrite: false })
-      const t = 0.16
+      const t = 0.12
+      const fz = 0.3 // just in front of the door slab and its trim, so the frame never sinks into the wall
       const post = new THREE.BoxGeometry(t, e.h, t)
       const l = new THREE.Mesh(post, glow)
-      l.position.set(-e.w / 2 - t / 2, e.h / 2, 0.12)
+      l.position.set(-e.w / 2 - t / 2, e.h / 2, fz)
       const r = l.clone()
       r.position.x = e.w / 2 + t / 2
       const top = new THREE.Mesh(new THREE.BoxGeometry(e.w + t * 2, t, t), glow)
-      top.position.set(0, e.h + t / 2, 0.12)
+      top.position.set(0, e.h + t / 2, fz)
       const mat = new THREE.MeshBasicMaterial({ color: new THREE.Color(SHOP_COLOUR[lot.id]).multiplyScalar(1.6), transparent: true, opacity: 0, toneMapped: false, depthWrite: false })
       const rug = new THREE.Mesh(new THREE.PlaneGeometry(Math.min(e.w + 0.6, 6), 1.3).rotateX(-Math.PI / 2), mat)
       rug.position.set(0, 0.03, 0.9)
