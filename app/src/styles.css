@@ -566,3 +566,8 @@ legend { font-weight: 800; font-size: 0.9rem; margin-bottom: 0.15rem; }
 .ref-call-line { margin: .3rem 0 0; font-weight: 800; text-align: center; }
 .corner.out .rooster { rotate: 80deg; translate: 0 18px; opacity: .7; animation: none; }
 .meta.mine { color: #9945ff; font-weight: 800; }
+.arena-3d { width: 100%; aspect-ratio: 2 / 1; border: 3px solid var(--ink); border-radius: 10px; overflow: hidden; background: #1d1430; }
+.arena-3d canvas { display: block; width: 100% !important; height: 100% !important; }
+.arena-3d.loading { display: grid; place-items: center; color: #fff; font-weight: 800; }
+.stage-arena .track .lane { height: 1.3rem; }
+.stage-arena .track .horse { font-size: 1rem; line-height: 1.3rem; }
