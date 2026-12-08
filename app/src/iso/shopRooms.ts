@@ -354,7 +354,7 @@ function threads(): ShopScene {
     ],
     cam: { pos: cam, look: [-1.15, 1.3, -1.3], fov: 42 },
     focus: [[1.0, 1.9, 0.2], [-3.3, 1.2, -1.4], [-0.75, 1.5, Z0]],
-    mood: { bg: 0xf1e6d2, hemi: 1.5, sky: 0xfff4ea, ground: 0x9a7a5a, sun: 1.6, sunColor: 0xfff1d6, env: 0.7, exposure: 1.0, bloom: 0.18, threshold: 0.95 },
+    mood: { bg: 0xf1e6d2, hemi: 0.85, sky: 0xfff4ea, ground: 0x9a7a5a, sun: 1.6, sunColor: 0xfff1d6, env: 0.5, exposure: 0.82, bloom: 0.12, threshold: 0.95 },
     picks: b.picks,
     textures: b.textures,
   }
@@ -488,7 +488,7 @@ function burger(): ShopScene {
     ].map((k) => ({ ...k, look: k.look as Look, ry: k.ry ?? face(cam, k.x, k.z) })),
     cam: { pos: cam, look: [-0.9, 1.3, -1.4], fov: 42 },
     focus: [[-1.0, 1.9, -0.25], [-3.5, 1.9, -2.3], [-4.2, 1.0, gz]],
-    mood: { bg: 0xf6f2ea, hemi: 1.5, sky: 0xfff4ea, ground: 0x8a6a4a, sun: 1.5, sunColor: 0xfff1d6, env: 0.7, exposure: 1.0, bloom: 0.3, threshold: 0.9 },
+    mood: { bg: 0xf6f2ea, hemi: 0.85, sky: 0xfff4ea, ground: 0x8a6a4a, sun: 1.5, sunColor: 0xfff1d6, env: 0.5, exposure: 0.82, bloom: 0.12, threshold: 0.9 },
     picks: b.picks,
     textures: b.textures,
   }
@@ -599,7 +599,7 @@ function mart(): ShopScene {
     ],
     cam: { pos: cam, look: [-1.45, 1.2, -1.2], fov: 42 },
     focus: [[0.5, 1.9, 0.3], [-3.6, 0.9, vz], [-3.4, 1.3, gz]],
-    mood: { bg: 0xf1e6d2, hemi: 1.6, sky: 0xf4fff8, ground: 0x8a8a7a, sun: 1.4, sunColor: 0xfff1d6, env: 0.7, exposure: 1.0, bloom: 0.2, threshold: 0.92 },
+    mood: { bg: 0xf1e6d2, hemi: 0.85, sky: 0xf4fff8, ground: 0x8a8a7a, sun: 1.4, sunColor: 0xfff1d6, env: 0.5, exposure: 0.82, bloom: 0.12, threshold: 0.92 },
     picks: b.picks,
     textures: b.textures,
   }
@@ -696,7 +696,7 @@ function motors(): ShopScene {
     ],
     cam: { pos: cam, look: [-1.1, 1.0, -1.4], fov: 42 },
     focus: [[dx, 1.9, dz - 0.75], [-2.6, 0.8, 0.4], [-4.3, 0.8, -2.6], [-0.8, 0.8, -2.9]],
-    mood: { bg: 0xf6f2ea, hemi: 1.6, sky: 0xe8f4ff, ground: 0x8a8a8a, sun: 1.8, sunColor: 0xfff1d6, env: 0.9, exposure: 1.0, bloom: 0.22, threshold: 0.92 },
+    mood: { bg: 0xf6f2ea, hemi: 0.85, sky: 0xe8f4ff, ground: 0x8a8a8a, sun: 1.8, sunColor: 0xfff1d6, env: 0.5, exposure: 0.82, bloom: 0.12, threshold: 0.92 },
     picks: b.picks,
     textures: b.textures,
     update: (dt) => {
