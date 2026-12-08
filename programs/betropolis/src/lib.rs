@@ -1,7 +1,7 @@
 use anchor_lang::prelude::*;
 use anchor_lang::system_program::{transfer, Transfer};
 
-declare_id!("Bet1111111111111111111111111111111111111111");
+declare_id!("3JZLP2dzfkKQVgzxuLpH95KzczaxUqSiVPaLpiq5XtXC");
 
 const MAX_TEXT: usize = 120;
 

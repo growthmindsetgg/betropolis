@@ -133,6 +133,9 @@ function CityTab({ client, player, dispatch, seed }: { client: ChainClient; play
   }, [client])
   useEffect(() => {
     refresh()
+    // devnet indexes new accounts a few seconds late, so keep the list fresh
+    const t = setInterval(refresh, 15_000)
+    return () => clearInterval(t)
   }, [refresh])
 
   const run = async (fn: () => Promise<string>) => {

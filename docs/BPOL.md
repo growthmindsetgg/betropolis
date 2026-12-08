@@ -41,5 +41,6 @@ All devnet only, test money. Public addresses:
 | City treasury (receives BPOL payments) | `4aAbnreFu4aWVodMrYVrjLGcWUZJQzSmxSD3s16fffPT` |
 | Test player 2 (for head-to-head bets) | `GzEnAR5cyTviQimiSi9phGNP5qURr2Ge8mjMSfuoQHup` |
 | Arbiter (settles bar challenges) | `35JnBgk3TtBfvXwt9qb8GUP3E8numRgrsowyahBGfxQj` |
+| Program upgrade authority (deployer) | `4F2N2PZCkbe6pxmqPCZBZtn5bR1MnPWvAUKmZFjRhd3D` |
 
 The secret keys are kept outside the repository by the founder. Never commit a keypair file.
