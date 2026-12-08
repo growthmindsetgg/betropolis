@@ -30,3 +30,6 @@ export const TREASURY = (import.meta.env.VITE_BPOL_TREASURY as string | undefine
 
 export const bpolFor = (sol: number) => Math.floor(sol * BPOL_PER_SOL + 1e-9)
 export const fmtBpol = (n: number) => `${Math.round(n).toLocaleString()} BPOL`
+
+// SOL payments sent but not yet confirmed (a timeout must never lose BPOL): rechecked on the next game load
+export const PENDING_KEY = 'betropolis.bpol.pending'

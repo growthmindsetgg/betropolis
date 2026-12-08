@@ -31,6 +31,19 @@ function Cycler<T extends string>({ label, value, options, onChange, show = cap 
   )
 }
 
+// "New character" keeps your BPOL balance here, so a restart never wipes SOL-bought BPOL or mints a fresh 2,000
+export const CARRY_KEY = 'btp_carry_v1'
+function carried(): number | null {
+  const raw = localStorage.getItem(CARRY_KEY)
+  const n = raw == null ? NaN : Number(raw)
+  return Number.isFinite(n) && n >= 0 ? n : null
+}
+function startCash() {
+  const c = carried()
+  localStorage.removeItem(CARRY_KEY)
+  return c ?? STARTING_CASH
+}
+
 export function Creator({ dispatch }: { dispatch: Dispatch }) {
   const starters = OUTFITS.filter((o) => o.starter)
   const outfitIds = starters.map((o) => o.id)
@@ -52,7 +65,7 @@ export function Creator({ dispatch }: { dispatch: Dispatch }) {
         name: name.trim() || 'Newcomer',
         look,
         trait,
-        cash: STARTING_CASH,
+        cash: startCash(),
         outfits: outfitIds,
         hats: [],
         car: null,
@@ -135,7 +148,7 @@ export function Creator({ dispatch }: { dispatch: Dispatch }) {
 
       <footer className="maker-go">
         <button className="btn primary big" onClick={moveIn}>Move in as {name.trim() || 'Newcomer'}</button>
-        <span>You start with {STARTING_CASH.toLocaleString()} BPOL, a flat by the harbour and a job at Wagie Burger.</span>
+        <span>You start with {(carried() ?? STARTING_CASH).toLocaleString()} BPOL{carried() != null ? ' carried over from your last character' : ''}, a flat by the harbour and a job at Wagie Burger.</span>
       </footer>
     </div>
   )
