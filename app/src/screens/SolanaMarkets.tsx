@@ -2,19 +2,20 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { buyPm, claimPm, faucet, listPmMarkets, PmMarket, solBalance, txUrl, usdcBalance } from '../chain/pmamm'
 import type { InjectedWallet } from '../chain/wallet'
-import { Dispatch, Player, rewardFor } from '../game/state'
+import { Dispatch, isFoggy, maxStake, Player, rewardFor } from '../game/state'
+import { Deck, OddsBar, Ticket } from './betos'
 import { takeBounty } from '../game/bpol'
-import { money, Msg, Odds, timeLeft, Toast } from './marketBits'
+import { money, Msg, timeLeft, Toast } from './marketBits'
 
 
-export default function SolanaTab({ player, dispatch, wallet, onConnect }: { player: Player; dispatch: Dispatch; wallet: InjectedWallet | null; onConnect: () => void }) {
+export default function SolanaTab({ player, dispatch, wallet, onConnect, mine }: { player: Player; dispatch: Dispatch; wallet: InjectedWallet | null; onConnect: () => void; mine?: boolean }) {
   const [markets, setMarkets] = useState<PmMarket[] | null>(null)
   const [scanning, setScanning] = useState(false)
   const [usdc, setUsdc] = useState<number | null>(null)
   const [sol, setSol] = useState<number | null>(null)
   const [msg, setMsg] = useState<Msg>(null)
   const [busy, setBusy] = useState(false)
-  const [amount, setAmount] = useState<Record<string, string>>({})
+  const fog = isFoggy(player)
   const [filter, setFilter] = useState('')
   const owner = wallet?.publicKey ?? null
   const scanned = useRef(false)
@@ -62,7 +63,16 @@ export default function SolanaTab({ player, dispatch, wallet, onConnect }: { pla
     }
   }
 
-  const shown = (markets ?? []).filter((m) => !filter || m.question.toLowerCase().includes(filter.toLowerCase()))
+  // remember how low your side has been seen, for Diamond Hands
+  useEffect(() => {
+    for (const m of markets ?? []) if (player.ledger?.[`pm:${m.pubkey}`] && !m.resolved) dispatch({ type: 'seen', key: `pm:${m.pubkey}`, yes: m.yesPrice })
+  }, [markets]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const claimable = (m: PmMarket) => m.resolved && m.myYes + m.myNo > 0
+  const shown = (markets ?? [])
+    .filter((m) => !filter || m.question.toLowerCase().includes(filter.toLowerCase()))
+    .filter((m) => !mine || m.myYes + m.myNo > 0)
+    .sort((a, b) => (mine ? Number(claimable(b)) - Number(claimable(a)) : 0))
 
   return (
     <section>
@@ -104,87 +114,90 @@ export default function SolanaTab({ player, dispatch, wallet, onConnect }: { pla
         <span className="meta">{scanning ? 'Scanning devnet for more live markets…' : markets ? `${shown.length} markets` : 'Loading…'}</span>
       </div>
 
-      <div className="market-list">
-        {markets == null && <p className="meta">Loading live markets from Solana devnet…</p>}
-        {shown.map((m) => {
-          const closed = m.resolved || Date.now() / 1000 >= m.endTs
-          const has = m.myYes + m.myNo > 0
-          const win = m.winner === 'yes' ? m.myYes : m.winner === 'no' ? m.myNo : 0
-          const amt = parseFloat(amount[m.pubkey] || '10')
-          return (
-            <article key={m.pubkey} className="market">
-              <h3>{m.question}</h3>
-              <Odds yes={m.yesPrice} />
-              <p className="meta">
-                {m.resolved ? `Resolved ${m.winner === 'yes' ? 'Yes' : 'No'}` : closed ? 'Closed, waiting for result' : timeLeft(m.endTs)}
-                {!m.resolved && <> · ${money(m.poolUsdc)} pool</>}
-                {' · '}
-                <a href={m.url} target="_blank" rel="noreferrer">on-chain</a>
-              </p>
-              {player.trait === 'analyst' && !closed && (
-                <p className="meta">Yes pays {(1 / Math.max(m.yesPrice, 0.01)).toFixed(2)}x · No pays {(1 / Math.max(1 - m.yesPrice, 0.01)).toFixed(2)}x (before 2% fee)</p>
-              )}
-              {has && (
-                <p className="meta mine">
-                  You hold {money(m.myYes)} Yes · {money(m.myNo)} No{m.spent > 0 && <> · spent {money(m.spent)} mUSDC</>}
+      {markets == null ? (
+        <p className="meta">Loading live markets from Solana devnet…</p>
+      ) : (
+        <Deck
+          items={shown}
+          keyOf={(m) => m.pubkey}
+          empty={<p className="meta">{mine ? (wallet ? 'No Solana positions yet. Buy shares in the Solana channel.' : 'Connect a wallet to see your Solana positions.') : 'No markets match.'}</p>}
+          render={(m, nav) => {
+            const closed = m.resolved || Date.now() / 1000 >= m.endTs
+            const has = m.myYes + m.myNo > 0
+            const win = m.winner === 'yes' ? m.myYes : m.winner === 'no' ? m.myNo : 0
+            return (
+              <article className="card95">
+                <h3>{m.question}</h3>
+                <OddsBar yes={m.yesPrice} fog={fog} />
+                <p className="meta">
+                  {m.resolved ? `Resolved ${m.winner === 'yes' ? 'Yes' : 'No'}` : closed ? 'Closed, waiting for result' : timeLeft(m.endTs)}
+                  {!m.resolved && <> · ${money(m.poolUsdc)} pool</>}
+                  {' · '}
+                  <a href={m.url} target="_blank" rel="noreferrer">on-chain</a>
                 </p>
-              )}
-              {!closed && wallet && (
-                <div className="bet-row">
-                  <input
-                    type="number"
-                    min="1"
-                    step="any"
-                    aria-label="Stake in mUSDC"
-                    value={amount[m.pubkey] ?? '10'}
-                    onChange={(e) => setAmount({ ...amount, [m.pubkey]: e.target.value })}
+                {player.trait === 'analyst' && !closed && !fog && (
+                  <p className="meta">Yes pays {(1 / Math.max(m.yesPrice, 0.01)).toFixed(2)}x · No pays {(1 / Math.max(1 - m.yesPrice, 0.01)).toFixed(2)}x (before 2% fee)</p>
+                )}
+                {has && (
+                  <p className="meta mine">
+                    You hold {money(m.myYes)} Yes · {money(m.myNo)} No{m.spent > 0 && <> · spent {money(m.spent)} mUSDC</>}
+                  </p>
+                )}
+                {!closed && wallet && (
+                  <Ticket
+                    chips={[1, 5, 10, 50, 100]}
+                    max={maxStake(player, 100)}
+                    unit="mUSDC"
+                    fog={fog}
+                    busy={busy}
+                    payout={(side, st) => (st * 0.98) / Math.max(0.01, side === 'yes' ? m.yesPrice : 1 - m.yesPrice)}
+                    onPlaced={nav.next}
+                    onConfirm={async (side, amt) => {
+                      let ok = false
+                      const price = side === 'yes' ? m.yesPrice : 1 - m.yesPrice
+                      await run(async () => {
+                        const r = await buyPm(wallet, m.pubkey, side === 'yes', amt)
+                        dispatch({ type: 'call' })
+                        dispatch({ type: 'bet', key: `pm:${m.pubkey}`, side, price, now: Date.now() })
+                        ok = true
+                        return { text: `Bought ${money(r.tokens)} ${side === 'yes' ? 'Yes' : 'No'} shares for ${money(amt)} mUSDC.`, link: txUrl(r.sig) }
+                      })
+                      return ok
+                    }}
                   />
-                  <span>mUSDC</span>
-                  {(['yes', 'no'] as const).map((side) => (
+                )}
+                {!closed && !wallet && (
+                  <button className="b95 confirm" onClick={onConnect}>Connect wallet to trade</button>
+                )}
+                {m.resolved && has && wallet && (
+                  <div className="bet-row">
                     <button
-                      key={side}
-                      className={`btn ${side}`}
+                      className="b95 confirm"
                       disabled={busy}
                       onClick={() =>
                         run(async () => {
-                          const r = await buyPm(wallet, m.pubkey, side === 'yes', amt)
-                          dispatch({ type: 'call' })
-                          return { text: `Bought ${money(r.tokens)} ${side === 'yes' ? 'Yes' : 'No'} shares for ${money(amt)} mUSDC.`, link: txUrl(r.sig) }
+                          const r = await claimPm(wallet, m)
+                          dispatch({ type: 'betResult', won: r.won })
+                          dispatch({ type: 'settled', key: `pm:${m.pubkey}`, won: r.won, winner: m.winner === 'yes' ? 'yes' : 'no', now: Date.now() })
+                          const bounty = r.profit > 0 ? takeBounty() : 0
+                          if (bounty) {
+                            const cash = rewardFor(player, bounty)
+                            dispatch({ type: 'cash', delta: cash })
+                            return { text: `Claimed ${money(r.payout)} mUSDC. Winner's bounty: +${cash} BPOL.`, link: txUrl(r.sig) }
+                          }
+                          return { text: r.payout > 0 ? `Claimed ${money(r.payout)} mUSDC.` : 'Position closed. Better luck next market.', link: txUrl(r.sig) }
                         })
                       }
                     >
-                      Buy {side === 'yes' ? 'Yes' : 'No'}
+                      {win > 0 ? `Claim ${money(win)} mUSDC` : 'Close position'}
                     </button>
-                  ))}
-                </div>
-              )}
-              {m.resolved && has && wallet && (
-                <div className="bet-row">
-                  <button
-                    className="btn primary"
-                    disabled={busy}
-                    onClick={() =>
-                      run(async () => {
-                        const r = await claimPm(wallet, m)
-                        dispatch({ type: 'betResult', won: r.won })
-                        const bounty = r.profit > 0 ? takeBounty() : 0
-                        if (bounty) {
-                          const cash = rewardFor(player, bounty)
-                          dispatch({ type: 'cash', delta: cash })
-                          return { text: `Claimed ${money(r.payout)} mUSDC. Winner's bounty: +${cash} BPOL.`, link: txUrl(r.sig) }
-                        }
-                        return { text: r.payout > 0 ? `Claimed ${money(r.payout)} mUSDC.` : 'Position closed. Better luck next market.', link: txUrl(r.sig) }
-                      })
-                    }
-                  >
-                    {win > 0 ? `Claim ${money(win)} mUSDC` : 'Close position'}
-                  </button>
-                </div>
-              )}
-            </article>
-          )
-        })}
-      </div>
+                  </div>
+                )}
+              </article>
+            )
+          }}
+        />
+      )}
     </section>
   )
 }

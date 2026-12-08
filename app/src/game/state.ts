@@ -34,8 +34,13 @@ export interface Player {
   cooked?: number // recipes cooked at home
   shift?: Shift
   achievements?: Record<string, number> // id -> unlocked at (ms)
+  ledger?: Record<string, BetRec[]> // market key -> bets with the crowd price you paid (BetOS)
+  feats?: Record<string, number> // one-off feats seen at settlement: contrarian, diamond, exit_liq
   fainted?: { at: number; fee: number } // set when hunger hit 0; the clinic screen shows it once
 }
+
+/** One bet with the crowd price of your side when you bought (0..1), and the lowest it has been seen since. */
+export interface BetRec { side: 'yes' | 'no'; price: number; low: number; at: number }
 
 export interface Shift {
   lastDay: number // UTC day of the last daily shift (-1 = never)
@@ -160,9 +165,9 @@ export const ACHIEVEMENTS: Achievement[] = [
   { id: 'whale', name: 'Whale', how: 'Reach 100,000 BPOL net worth', reward: 5000, check: (p) => p.cash + itemValue(p) >= 100_000 },
   { id: 'all_in', name: 'All In', how: 'Bet your whole balance on one thing, and win', reward: 1000, soon: 'with the casino' },
   { id: 'rugged', name: 'Rugged', how: 'Lose an All In', reward: 50, soon: 'with the casino' },
-  { id: 'contrarian', name: 'Contrarian', how: 'Win a bet the crowd priced under 25%', reward: 750, soon: 'with BetOS' },
-  { id: 'diamond', name: 'Diamond Hands', how: 'Hold a losing position to resolution and win', reward: 500, soon: 'with BetOS' },
-  { id: 'exit_liq', name: 'Exit Liquidity', how: 'Buy in above 90% and lose', reward: 50, soon: 'with BetOS' },
+  { id: 'contrarian', name: 'Contrarian', how: 'Win a bet the crowd priced under 25%', reward: 750, check: (p) => !!p.feats?.contrarian },
+  { id: 'diamond', name: 'Diamond Hands', how: 'Hold a losing position to resolution and win', reward: 500, check: (p) => !!p.feats?.diamond },
+  { id: 'exit_liq', name: 'Exit Liquidity', how: 'Buy in above 90% and lose', reward: 50, check: (p) => !!p.feats?.exit_liq },
   { id: 'touch_grass', name: 'Touch Grass', how: 'Visit every district', reward: 400, soon: 'with the districts' },
   { id: 'keys', name: 'Keys to the City', how: 'Earn a season key to the city centre', reward: 1000, soon: 'with seasons' },
 ]
@@ -172,6 +177,10 @@ export function priceFor(p: Player, base: number) {
 }
 export function rewardFor(p: Player, base: number) {
   return Math.round(p.trait === 'hustler' ? base * 1.1 : base)
+}
+/** Biggest stake a BetOS card takes. Brain fog halves it. */
+export function maxStake(p: Player, base: number) {
+  return isFoggy(p) ? base / 2 : base
 }
 export function maxChallengeSol(p: Player) {
   return p.trait === 'gambler' ? 5 : 1
@@ -211,6 +220,9 @@ type Action =
   | { type: 'reset' }
   | { type: 'sell'; kind: ItemKind; id: string }
   | { type: 'woke' }
+  | { type: 'bet'; key: string; side: 'yes' | 'no'; price: number; now: number }
+  | { type: 'seen'; key: string; yes: number }
+  | { type: 'settled'; key: string; won: boolean; winner: 'yes' | 'no'; now: number }
 
 const KEY = 'btp_player_v1'
 
@@ -310,6 +322,35 @@ function reducer(s: Player | null, a: Action): Player | null {
       }
       if (s.car !== a.id) return s
       return { ...s, cash: s.cash + value, car: null }
+    }
+    case 'bet': {
+      if (!s) return s
+      const rec: BetRec = { side: a.side, price: a.price, low: a.price, at: a.now }
+      return { ...s, ledger: { ...s.ledger, [a.key]: [...(s.ledger?.[a.key] ?? []), rec].slice(-20) } }
+    }
+    case 'seen': {
+      const recs = s?.ledger?.[a.key]
+      if (!s || !recs) return s
+      let changed = false
+      const next = recs.map((r) => {
+        const now = r.side === 'yes' ? a.yes : 1 - a.yes
+        if (now >= r.low) return r
+        changed = true
+        return { ...r, low: now }
+      })
+      return changed ? { ...s, ledger: { ...s.ledger, [a.key]: next } } : s
+    }
+    case 'settled': {
+      const recs = s?.ledger?.[a.key]
+      if (!s || !recs) return s
+      const feats = { ...s.feats }
+      const mine = recs.filter((r) => r.side === a.winner)
+      if (a.won && mine.some((r) => r.price < 0.25)) feats.contrarian ??= a.now
+      if (a.won && mine.some((r) => r.low < r.price * 0.8)) feats.diamond ??= a.now // it went well against you first
+      if (!a.won && recs.some((r) => r.price > 0.9)) feats.exit_liq ??= a.now
+      const ledger = { ...s.ledger }
+      delete ledger[a.key]
+      return { ...s, feats, ledger }
     }
     case 'woke':
       return s && { ...s, fainted: undefined }

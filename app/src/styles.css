@@ -450,3 +450,61 @@ legend { font-weight: 800; font-size: 0.9rem; margin-bottom: 0.15rem; }
 .sell-list { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; margin-top: 0.4rem; }
 .pc-monitor.clinic { max-width: 440px; text-align: center; padding: 1.4rem; }
 .pc-monitor.clinic h2 { margin: 0 0 0.6rem; }
+
+/* ================= BetOS 95: the PC as a pixel retro OS ================= */
+.pc-monitor.betos { --p95: #9945ff; --g95: #14f195; --face: #c3c7cb; --dark: #0b0f1e; background: var(--dark); border-radius: 0; border: 4px solid #000; box-shadow: 0 0 0 6px var(--face), 0 0 0 8px #000, 10px 10px 0 8px rgba(0,0,0,.55); padding: 0; position: relative; width: min(820px, 100%); }
+.betos::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: repeating-linear-gradient(0deg, rgba(0,0,0,.18) 0 1px, transparent 1px 3px); z-index: 3; }
+.title95 { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: .9rem; padding: .45rem .6rem; background: linear-gradient(90deg, var(--p95), #6b4bd8 55%, var(--g95)); color: #fff; font-family: 'VT323', monospace; font-size: 1.25rem; }
+.title95 strong { font-family: 'Press Start 2P', monospace; font-size: .8rem; text-shadow: 2px 2px 0 #000; }
+.title95 .cash95 { background: #000; color: var(--g95); padding: 0 .5rem; }
+.b95 { font-family: 'VT323', monospace; font-size: 1.2rem; line-height: 1; background: var(--face); color: #000; border: 0; border-radius: 0; padding: .35rem .7rem; cursor: pointer;
+  box-shadow: inset -2px -2px 0 #000, inset 2px 2px 0 #fff, inset -4px -4px 0 #808080; }
+.b95:active, .b95.on { box-shadow: inset 2px 2px 0 #000, inset -2px -2px 0 #fff, inset 4px 4px 0 #808080; background: #b5b9bd; }
+.b95:disabled { color: #808080; cursor: not-allowed; text-shadow: 1px 1px 0 #fff; }
+.b95.x { padding: .1rem .45rem; }
+.b95 kbd { font-family: 'VT323', monospace; font-size: .95rem; background: rgba(0,0,0,.12); padding: 0 .25rem; margin-left: .2rem; }
+.fog95 { margin: 0; padding: .4rem .7rem; background: #3a1530; color: #ffb3d9; font-family: 'VT323', monospace; font-size: 1.15rem; }
+.tabs95 { display: flex; gap: 2px; padding: .5rem .6rem 0; background: var(--face); }
+.tabs95 button { font-family: 'Press Start 2P', monospace; font-size: .62rem; padding: .55rem .7rem; background: #a9adb1; border: 0; border-radius: 0; cursor: pointer; box-shadow: inset 2px 2px 0 #fff, inset -2px 0 0 #000; color: #000; }
+.tabs95 button.on { background: var(--dark); color: var(--g95); box-shadow: inset 2px 2px 0 var(--p95), inset -2px 0 0 var(--p95); }
+.tabs95 em { display: block; font-style: normal; font-family: 'VT323', monospace; font-size: .95rem; margin-top: .25rem; opacity: .8; }
+.screen95 { padding: .8rem 1rem 1rem; }
+.screen95 .meta { font-family: 'VT323', monospace; font-size: 1.15rem; }
+.sub95 { display: flex; gap: .4rem; margin-bottom: .6rem; }
+.deck-row { display: flex; align-items: stretch; gap: .5rem; }
+.deck-arrow { align-self: center; font-size: 1.3rem; padding: .7rem .5rem; }
+.card-slot { flex: 1; min-width: 0; touch-action: pan-y; animation: card-in-r .22s ease-out; }
+.card-slot.from-left { animation-name: card-in-l; }
+@keyframes card-in-r { from { transform: translateX(40px); opacity: 0; } }
+@keyframes card-in-l { from { transform: translateX(-40px); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .card-slot { animation: none; } }
+.deck-count { text-align: center; margin: .5rem 0 0; font-family: 'VT323', monospace; font-size: 1.2rem; color: var(--g95); }
+.deck-count span { color: #6f7fa0; margin-left: .6rem; }
+.card95 { position: relative; background: #151b33; border: 2px solid var(--p95); box-shadow: 4px 4px 0 #000; padding: 1rem; display: grid; gap: .7rem; min-height: 280px; align-content: start; }
+.card95 h3 { margin: 0; font-family: 'Press Start 2P', monospace; font-size: .85rem; line-height: 1.6; color: #fff; }
+.card95 input, .card95 select { font-family: 'VT323', monospace; font-size: 1.2rem; border-radius: 0; border: 2px solid #000; padding: .3rem .5rem; }
+.odds95 { display: flex; height: 2rem; border: 2px solid #000; font-family: 'Press Start 2P', monospace; font-size: .6rem; color: #000; }
+.odds95 .yes { background: var(--g95); display: flex; align-items: center; padding-left: .4rem; white-space: nowrap; overflow: hidden; }
+.odds95 .no { flex: 1; background: #ff4f7b; display: flex; align-items: center; justify-content: flex-end; padding-right: .4rem; white-space: nowrap; }
+.odds95.static { position: relative; align-items: center; justify-content: center; color: #fff; text-shadow: 1px 1px 0 #000; overflow: hidden;
+  background: repeating-radial-gradient(circle at 17% 32%, #ddd 0 1px, #333 1px 2px, #888 2px 3px), #555; background-size: 7px 5px; animation: static95 .25s steps(3) infinite; }
+@keyframes static95 { 33% { background-position: 3px 1px; } 66% { background-position: -2px 3px; } }
+.odds95.static span { position: relative; background: rgba(0,0,0,.65); padding: .2rem .4rem; }
+.betos .ticket { position: relative; display: grid; gap: .55rem; background: none; border: 0; box-shadow: none; padding: 0; transform: none; color: inherit; animation: none; min-width: 0; text-align: left; border-radius: 0; }
+.ticket .sides { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; }
+.b95.big { font-family: 'Press Start 2P', monospace; font-size: .9rem; padding: .8rem; }
+.b95.big.yes.on { background: var(--g95); }
+.b95.big.no.on { background: #ff4f7b; }
+.chips { display: flex; flex-wrap: wrap; gap: .35rem; }
+.b95.chip.on { background: #ffd166; }
+.slip { margin: 0; font-family: 'VT323', monospace; font-size: 1.25rem; color: #dfe6ff; }
+.slip b { color: var(--g95); font-weight: 400; }
+.b95.confirm { font-family: 'Press Start 2P', monospace; font-size: .7rem; padding: .75rem; background: var(--g95); justify-self: start; }
+.b95.confirm:disabled { background: var(--face); }
+.stamp { position: absolute; inset: 0; display: grid; place-items: center; font-family: 'Press Start 2P', monospace; font-size: 1.6rem; color: #ff3b5c; text-shadow: 3px 3px 0 #000; pointer-events: none;
+  animation: stamp95 1.3s ease-out forwards; }
+.stamp::before { content: ''; position: absolute; width: min(330px, 90%); height: 4.2rem; border: 6px solid #ff3b5c; transform: rotate(-8deg); }
+@keyframes stamp95 { 0% { transform: scale(2.4) rotate(-8deg); opacity: 0; } 18% { transform: scale(1) rotate(-8deg); opacity: 1; } 80% { opacity: 1; } 100% { opacity: 0; } }
+.betos .toast { font-family: 'VT323', monospace; font-size: 1.15rem; border-radius: 0; }
+.betos .pm-wallet, .betos .pm-tools { font-family: 'VT323', monospace; font-size: 1.15rem; }
+.betos .create-market { display: grid; gap: .6rem; }

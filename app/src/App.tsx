@@ -166,7 +166,7 @@ Your ${bal} BPOL (including any you bought with SOL) carries over to the new cha
       {walletErr && <p className="toast bad" role="alert">{walletErr}</p>}
 
       <main className="stage">
-        {screen === 'room' && <Room player={player} dispatch={dispatch} openPC={() => setPc(true)} goOutside={() => setScreen('city')} openInventory={(t) => setBag(t ?? 'wear')} />}
+        {screen === 'room' && <Room player={player} dispatch={dispatch} openPC={() => setPc(true)} goOutside={() => setScreen('city')} openInventory={(t) => setBag(t ?? 'wear')} paused={pc || !!bag || exchange || !!player.fainted} />}
         {/* the city stays alive (frozen and blurred) behind a place's panel, so walking out is instant */}
         {screen !== 'room' && <City player={player} centreUnlocked={unlocked} enter={enter} active={screen === 'city'} />}
         {screen !== 'room' && screen !== 'city' && (
