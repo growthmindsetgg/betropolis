@@ -62,7 +62,7 @@ export function WagieBurger({ player: raw, dispatch, onLeave }: { player: Player
   }
 
   return (
-    <Shell title="Wagie Burger" onLeave={mode === 'shift' ? () => {} : onLeave}>
+    <Shell title="Wagie Burger" onLeave={mode === 'shift' ? () => {} : onLeave} room="burger">
       {mode === 'shift' ? (
         <ShiftGame onDone={finish} />
       ) : (
@@ -267,7 +267,7 @@ export function CornerMart({ player: raw, dispatch, onLeave }: { player: Player;
     setMsg('Veg box packed: enough for three home-cooked meals.')
   }
   return (
-    <Shell title="Corner Mart" onLeave={onLeave}>
+    <Shell title="Corner Mart" onLeave={onLeave} room="mart">
       <p className="meta">Groceries are cheap, but you have to cook them at home (open your bag with <kbd>I</kbd>). Three recipes: stir-fry, omelette, loaded ramen.</p>
       {msg && <p className="toast" role="status">{msg}</p>}
       <div className="slots">

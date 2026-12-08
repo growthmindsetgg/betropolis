@@ -5,7 +5,8 @@ import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { CARS, type Look } from '../game/state'
 import { box, group, mat, pixelTex, signTex } from './kit'
-import { car, character, CharacterRig } from './models'
+import { boxCar as toyCar, character, CharacterRig, setSeated } from './models'
+import { carSeat, carsReady, glbCar } from './carGLB'
 
 // ---------- shared facades (one material per style for the whole city) ----------
 export interface Facade {
@@ -278,15 +279,40 @@ const carCache = new Map<string, THREE.Group>()
 export interface CarSeat { x: number; hipY: number; z: number; roof: number; bodyTop: number }
 
 /**
- * car() collapsed to a few draw calls, with see-through glass and a steering wheel so a seated
- * driver is visible. Faces +z. The returned group is world-sized (the body inside is scaled by
- * CAR_SCALE); `userData.seat` says where to sit a driver. Shares geometry between calls.
+ * A drivable car, world-sized, facing +z: the real GLB car (carGLB.ts) with spinning, steering wheels; until
+ * its model has loaded, the old box car stands in and is swapped out in place. `userData.seat` says where to
+ * sit a driver (fixed, the same for both); `userData.carRig` (once the GLB is in) is what driveCar() animates.
+ * Anything added to the returned group (drivers, the player) survives the swap.
  */
 export function bakedCar(carId: string) {
+  const out = new THREE.Group()
+  const holder = new THREE.Group()
+  holder.name = 'carVisual'
+  out.add(holder)
+  out.userData.seat = carSeat(carId)
+  const put = (g: THREE.Group) => {
+    holder.clear()
+    holder.add(g)
+    out.userData.carRig = g.userData.carRig
+  }
+  const glb = glbCar(carId)
+  if (glb) put(glb)
+  else {
+    holder.add(boxCar(carId))
+    carsReady().then(() => {
+      const g = glbCar(carId)
+      if (g) put(g)
+    })
+  }
+  return out
+}
+
+/** The old procedural car (car() collapsed, see-through glass, steering wheel): the placeholder while the GLB loads. */
+function boxCar(carId: string) {
   let c = carCache.get(carId)
   if (!c) {
     const spec = CARS.find((x) => x.id === carId) ?? CARS[0]
-    const src = car(carId)
+    const src = toyCar(carId)
     carGlass ??= new THREE.MeshStandardMaterial({ color: 0x9fd8ec, transparent: true, opacity: 0.2, roughness: 0.03, metalness: 0.25, depthWrite: false })
     wheelMat ??= new THREE.MeshStandardMaterial({ color: 0x1d1b22, roughness: 0.45 })
     src.traverse((o) => {
@@ -324,12 +350,46 @@ export function bakedCar(carId: string) {
     c.userData.seat = seat
     carCache.set(carId, c)
   }
-  const out = c.clone()
-  out.userData = { ...c.userData }
-  return out
+  return c.clone()
 }
 
 /** character() with body and each limb collapsed (about 11 draw calls instead of ~35); works with animateWalk. */
+/** Collision half extents of bakedCar(carId) on the ground: hw across, hl along (forward = +z). */
+export function carHalf(carId: string) {
+  const k = (CARS.find((x) => x.id === carId) ?? CARS[0]).kind
+  const L = k === 'compact' ? 2.6 : k === 'suv' ? 3.6 : 3.4
+  const W = k === 'compact' ? 1.5 : 1.7
+  return { hw: (W / 2) * CAR_SCALE + 0.05, hl: (L / 2) * CAR_SCALE + 0.05 }
+}
+
+const driverCache = new Map<string, THREE.Group>()
+/**
+ * A driver already sitting behind the wheel of bakedCar(carId): the seated rig merged into one
+ * static model (no shadow), cached per look and car so every copy shares geometry. Add it to the car group.
+ */
+export function seatedDriver(look: Look, lookKey: string, carId: string) {
+  const key = `${lookKey}|${carId}`
+  let d = driverCache.get(key)
+  if (!d) {
+    const seat = carSeat(carId)
+    const rig = character(look)
+    setSeated(rig, true)
+    rig.updateMatrixWorld(true)
+    const hipY = (rig.userData.legL as THREE.Object3D).position.y
+    const top = new THREE.Box3().setFromObject(rig).max.y
+    // same fit as the player's seat in City.tsx: scaled so the head clears the roof
+    const s = THREE.MathUtils.clamp((seat.roof - 0.04 - seat.hipY) / Math.max(0.1, top - hipY), 0.55, 0.95)
+    const body = solidify(rig)
+    body.scale.setScalar(s)
+    body.position.set(seat.x, seat.hipY - hipY * s, seat.z)
+    body.traverse((o) => (o.castShadow = false))
+    d = new THREE.Group()
+    d.add(body)
+    driverCache.set(key, d)
+  }
+  return d.clone()
+}
+
 export function pedestrian(look: Look): CharacterRig {
   const src = character(look)
   const { legL, legR, armL, armR } = src.userData

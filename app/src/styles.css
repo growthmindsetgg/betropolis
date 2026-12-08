@@ -571,3 +571,197 @@ legend { font-weight: 800; font-size: 0.9rem; margin-bottom: 0.15rem; }
 .arena-3d.loading { display: grid; place-items: center; color: #fff; font-weight: 800; }
 .stage-arena .track .lane { height: 1.3rem; }
 .stage-arena .track .horse { font-size: 1rem; line-height: 1.3rem; }
+
+/* =====================================================================
+   Game chrome: full-screen world with a floating console-style HUD.
+   Chunky 3D buttons (a coloured face on a dark lip that presses down),
+   glassy dark panels, gold BPOL coin, segmented meters.
+   ===================================================================== */
+:root {
+  --glass: linear-gradient(180deg, rgba(44, 38, 104, 0.92), rgba(24, 20, 62, 0.92));
+  --glass-edge: rgba(255, 255, 255, 0.16);
+  --lip: #0d0b26;
+  --gold-1: #ffe27a;
+  --gold-2: #f5b623;
+  --gold-3: #b9780a;
+}
+body { overflow: hidden; background: #0b1430; }
+
+/* the world fills the screen: no frame, no border, no page background */
+.app.game { position: fixed; inset: 0; display: block; }
+.app.game .stage { position: absolute; inset: 0; padding: 0; display: block; }
+.app.game .room, .app.game .city { width: 100%; height: 100%; }
+.app.game .iso-frame { width: 100%; height: 100%; aspect-ratio: auto; border: 0; border-radius: 0; box-shadow: none; }
+.app.game .place-layer { inset: 150px 1rem 1rem; padding: 0 0 2rem; }
+
+/* soft vignette so HUD text always reads over a bright sky */
+.app.game .stage::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 1;
+  background: linear-gradient(180deg, rgba(8, 10, 30, 0.42) 0%, rgba(8, 10, 30, 0) 16%, rgba(8, 10, 30, 0) 82%, rgba(8, 10, 30, 0.38) 100%);
+}
+
+/* ---- chunky game button ---- */
+.btn, .gbtn {
+  position: relative; border: 2px solid var(--ink); border-radius: 12px; cursor: pointer; font-weight: 800; letter-spacing: 0.01em;
+  background: linear-gradient(180deg, #ffffff 0%, #ecebf6 100%); color: var(--ink);
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.9), inset 0 -3px 0 rgba(29, 27, 58, 0.12), 0 4px 0 var(--ink), 0 7px 14px rgba(0, 0, 0, 0.22);
+  transition: transform 70ms ease, box-shadow 70ms ease, filter 120ms;
+}
+.btn:hover:not(:disabled), .gbtn:hover:not(:disabled) { transform: translateY(-1px); filter: brightness(1.05); box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.9), inset 0 -3px 0 rgba(29, 27, 58, 0.12), 0 5px 0 var(--ink), 0 9px 16px rgba(0, 0, 0, 0.24); }
+.btn:active:not(:disabled), .gbtn:active:not(:disabled) { transform: translateY(3px); box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.6), 0 1px 0 var(--ink), 0 2px 4px rgba(0, 0, 0, 0.2); }
+.btn.small { box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.9), 0 3px 0 var(--ink), 0 5px 10px rgba(0, 0, 0, 0.18); }
+.btn.primary, .gbtn.coral { background: linear-gradient(180deg, #ff9a7e 0%, #ff6b57 45%, #e8483a 100%); color: #fff; text-shadow: 0 2px 0 rgba(120, 20, 10, 0.45); }
+.btn.yes, .gbtn.green { background: linear-gradient(180deg, #6fe0a0 0%, #2fbf71 50%, #1f9457 100%); color: #fff; text-shadow: 0 2px 0 rgba(10, 70, 35, 0.45); }
+.btn.no { background: linear-gradient(180deg, #ff9a7e 0%, #ff6b57 45%, #e8483a 100%); color: #fff; text-shadow: 0 2px 0 rgba(120, 20, 10, 0.45); }
+.gbtn.purple { background: linear-gradient(180deg, #c18bff 0%, #9945ff 50%, #6e2de0 100%); color: #fff; text-shadow: 0 2px 0 rgba(40, 10, 90, 0.5); padding: 0.5rem 1rem; }
+.gbtn.gold { background: linear-gradient(180deg, var(--gold-1), var(--gold-2) 60%, var(--gold-3)); color: var(--ink); }
+.btn.ghost { background: rgba(255, 255, 255, 0.08); color: #fff; border-color: rgba(255, 255, 255, 0.7); box-shadow: none; }
+
+/* ---- the HUD ---- */
+.ghud {
+  position: fixed; top: 0; left: 0; right: 0; z-index: 8; display: grid; grid-template-columns: 1fr auto 1fr; align-items: start;
+  gap: 1rem; padding: 14px 18px; pointer-events: none; color: #fff;
+}
+.ghud > * { pointer-events: auto; }
+.ghud-left { display: grid; gap: 8px; justify-items: start; }
+.ghud-mid { display: flex; gap: 10px; align-items: center; }
+.ghud-right { display: flex; gap: 10px; align-items: center; justify-content: flex-end; }
+
+.plate, .pill, .meter-btn, .round-btn, .menu-pop {
+  background: var(--glass); border: 2px solid var(--glass-edge); color: #fff;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 4px 0 var(--lip), 0 10px 22px rgba(0, 0, 0, 0.35);
+  backdrop-filter: blur(8px);
+}
+
+/* player plate: portrait in a gold ring, rank badge, name */
+.plate { display: flex; align-items: center; gap: 10px; padding: 5px 16px 5px 5px; border-radius: 999px; cursor: pointer; font: inherit; transition: transform 90ms; }
+.plate:hover { transform: translateY(-1px); }
+.plate:active { transform: translateY(2px); }
+.plate-face {
+  position: relative; width: 58px; height: 58px; border-radius: 50%; display: grid; place-items: center; overflow: visible;
+  background: radial-gradient(circle at 50% 35%, #5ec8ff, #2c6fd6 70%); border: 3px solid var(--gold-2);
+  box-shadow: 0 0 0 2px var(--lip), inset 0 -6px 12px rgba(0, 0, 0, 0.25);
+}
+.plate-face > :first-child { border-radius: 50%; overflow: hidden; width: 52px; height: 52px; display: grid; place-items: center; }
+.plate-rank {
+  position: absolute; right: -8px; bottom: -6px; min-width: 28px; height: 22px; padding: 0 5px; border-radius: 8px; display: grid; place-items: center;
+  font: 400 0.72rem/1 Bungee, sans-serif; color: var(--ink); background: linear-gradient(180deg, var(--gold-1), var(--gold-2));
+  border: 2px solid var(--lip); box-shadow: 0 2px 0 var(--lip);
+}
+.plate-text { display: grid; text-align: left; line-height: 1.1; }
+.plate-text strong { font: 400 1.05rem/1.1 Bungee, sans-serif; letter-spacing: 0.02em; text-shadow: 0 2px 0 rgba(0, 0, 0, 0.35); }
+.plate-text em { font-style: normal; font-weight: 800; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.08em; color: #b9b3ff; }
+
+/* hunger meter: icon + segmented bar */
+.meter-btn { display: flex; align-items: center; gap: 8px; padding: 4px 10px 4px 6px; border-radius: 999px; cursor: pointer; font: inherit; margin-left: 10px; }
+.meter-icon { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: rgba(255, 255, 255, 0.12); font-size: 1rem; }
+.meter-track {
+  position: relative; width: 150px; height: 18px; border-radius: 999px; overflow: hidden; background: rgba(0, 0, 0, 0.45);
+  box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.5);
+}
+.meter-track i {
+  position: absolute; inset: 0 auto 0 0; border-radius: 999px; transition: width 0.6s ease;
+  background: linear-gradient(180deg, #8af0b4, #2fbf71 55%, #1f9457);
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.45);
+}
+.meter-track::after { /* segments */
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: repeating-linear-gradient(90deg, transparent 0 14px, rgba(0, 0, 0, 0.28) 14px 15px);
+}
+.meter-track span { position: relative; z-index: 1; display: block; text-align: center; font-weight: 800; font-size: 0.7rem; line-height: 18px; text-transform: uppercase; letter-spacing: 0.08em; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.7); }
+.meter-btn.mid .meter-track i { background: linear-gradient(180deg, #ffe58a, #ffc21a 55%, #d99a00); }
+.meter-btn.fog .meter-track i { background: linear-gradient(180deg, #ff9a8a, #ff4f5e 55%, #c42a3a); }
+.meter-btn.fog { animation: hud-warn 1.2s ease-in-out infinite; }
+.meter-btn.fed .meter-track i { background: linear-gradient(180deg, #a6f3ff, #34d2ff 55%, #1a9ac8); }
+@keyframes hud-warn { 50% { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 4px 0 var(--lip), 0 0 0 4px rgba(255, 79, 94, 0.45); } }
+
+/* BPOL wallet pill with a gold coin and a green + */
+.pill { display: inline-flex; align-items: center; gap: 8px; border-radius: 999px; padding: 4px 6px 4px 4px; font-weight: 800; }
+.coin {
+  width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; flex: none;
+  font: 400 1rem/1 Bungee, sans-serif; color: #7a4a00;
+  background: radial-gradient(circle at 35% 30%, #fff3b0 0 12%, var(--gold-1) 30%, var(--gold-2) 65%, var(--gold-3) 100%);
+  border: 2px solid var(--lip); box-shadow: inset 0 -3px 0 rgba(120, 70, 0, 0.35), 0 2px 0 var(--lip);
+  animation: coin-spin 6s ease-in-out infinite;
+}
+@keyframes coin-spin { 0%, 88%, 100% { transform: rotateY(0); } 94% { transform: rotateY(180deg); } }
+.coins { position: relative; min-width: 72px; }
+.coins strong { display: inline-block; font: 400 1.3rem/1 Bungee, sans-serif; font-variant-numeric: tabular-nums; text-shadow: 0 2px 0 rgba(0, 0, 0, 0.4); }
+.coins strong.pop { animation: coin-pop 0.45s cubic-bezier(.2, 1.6, .4, 1); }
+.coins strong.pop.up { color: #9dffc6; }
+.coins strong.pop.down { color: #ffb3ab; }
+@keyframes coin-pop { 0% { transform: scale(1); } 40% { transform: scale(1.22); } 100% { transform: scale(1); } }
+.coins em {
+  position: absolute; left: 50%; top: 100%; transform: translateX(-50%); font-style: normal; font: 400 0.95rem/1 Bungee, sans-serif; white-space: nowrap;
+  text-shadow: 0 2px 0 var(--lip); animation: coin-float 1.3s ease-out forwards; pointer-events: none;
+}
+.coins em.up { color: #5cff9d; }
+.coins em.down { color: #ff7b70; }
+@keyframes coin-float { 0% { opacity: 0; transform: translate(-50%, -4px) scale(0.8); } 15% { opacity: 1; transform: translate(-50%, 6px) scale(1.1); } 100% { opacity: 0; transform: translate(-50%, 26px) scale(1); } }
+.plus {
+  width: 32px; height: 32px; border-radius: 10px; border: 2px solid var(--lip); cursor: pointer; display: grid; place-items: center;
+  font: 400 1.25rem/1 Bungee, sans-serif; color: #fff; text-shadow: 0 2px 0 rgba(10, 70, 35, 0.5);
+  background: linear-gradient(180deg, #6fe0a0, #2fbf71 55%, #1f9457); box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.45), 0 3px 0 var(--lip);
+  transition: transform 70ms;
+}
+.plus:hover { transform: translateY(-1px) scale(1.05); }
+.plus:active { transform: translateY(2px); box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.3), 0 1px 0 var(--lip); }
+.small-pill { padding: 6px 14px 6px 10px; font-size: 1rem; }
+.small-pill strong { font: 400 1.1rem/1 Bungee, sans-serif; }
+.chain-pill { padding: 8px 14px; font-size: 0.85rem; }
+.chain-pill i { width: 10px; height: 10px; border-radius: 50%; background: #14f195; box-shadow: 0 0 0 3px rgba(20, 241, 149, 0.25), 0 0 10px #14f195; }
+
+/* round icon buttons with a key hint */
+.round-btn {
+  position: relative; width: 50px; height: 50px; border-radius: 16px; display: grid; place-items: center; cursor: pointer; font-size: 1.4rem;
+  transition: transform 70ms;
+}
+.round-btn:hover { transform: translateY(-1px); }
+.round-btn:active { transform: translateY(3px); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 1px 0 var(--lip); }
+.round-btn kbd { font-family: Nunito, system-ui, sans-serif; position: absolute; right: -6px; bottom: -6px; font-size: 0.65rem; padding: 0 4px; border-width: 2px; line-height: 1.3; box-shadow: 0 2px 0 var(--lip); }
+.menu-wrap { position: relative; }
+.menu-pop { position: absolute; right: 0; top: calc(100% + 10px); border-radius: 14px; padding: 6px; display: grid; min-width: 180px; z-index: 2; animation: place-in 0.18s ease-out both; }
+.menu-pop button { background: transparent; border: 0; color: #fff; text-align: left; padding: 0.55rem 0.8rem; border-radius: 10px; font-weight: 800; cursor: pointer; }
+.menu-pop button:hover, .menu-pop button:focus-visible { background: rgba(255, 255, 255, 0.12); }
+.menu-pop .danger { color: #ffb3ab; }
+
+/* world overlays restyled to match */
+.app.game .minimap {
+  left: 18px; bottom: 18px; width: 168px; height: 168px; border: 4px solid var(--gold-2); z-index: 2;
+  box-shadow: 0 0 0 3px var(--lip), 0 6px 0 var(--lip), 0 14px 26px rgba(0, 0, 0, 0.4);
+}
+.app.game .daynight { top: auto; right: 18px; bottom: 18px; z-index: 2; background: var(--glass); border: 2px solid var(--glass-edge); padding: 0.45rem 1rem 0.45rem 0.6rem;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 4px 0 var(--lip), 0 10px 22px rgba(0, 0, 0, 0.35); }
+.app.game .speedo { right: 18px; bottom: 74px; z-index: 2; background: var(--glass); border: 2px solid var(--glass-edge); border-radius: 16px; box-shadow: 0 4px 0 var(--lip); }
+.app.game .prompt { bottom: 70px; z-index: 2; background: var(--glass); border: 2px solid var(--glass-edge); border-radius: 999px; padding: 0.45rem 1.1rem; box-shadow: 0 4px 0 var(--lip); }
+.app.game .city-hint {
+  position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 2; margin: 0; max-width: min(760px, calc(100vw - 420px));
+  padding: 0.35rem 0.9rem; border-radius: 999px; font-size: 0.78rem; font-weight: 700; color: rgba(255, 255, 255, 0.85); text-align: center;
+  background: rgba(13, 11, 38, 0.55); backdrop-filter: blur(6px);
+}
+.app.game .city-hint kbd { font-size: 0.7rem; }
+.app.game .coach { z-index: 3; }
+.achv-banner { top: 96px; }
+
+/* narrow screens: tighter HUD, labels drop away */
+@media (max-width: 900px) {
+  .ghud { grid-template-columns: 1fr auto; gap: 8px; padding: 10px; }
+  .ghud-mid { grid-column: 1 / -1; grid-row: 2; justify-content: center; }
+  .plate-text em, .small-pill, .app.game .city-hint { display: none; }
+  .meter-track { width: 110px; }
+  .gbtn.purple { padding: 0.4rem 0.7rem; font-size: 0.85rem; }
+  .app.game .place-layer { inset: 150px 0.5rem 0.5rem; }
+}
+@media (max-width: 560px) {
+  .plate-text { display: none; }
+  .plate { padding: 4px; }
+  .ghud-right { gap: 6px; }
+  .round-btn { width: 42px; height: 42px; border-radius: 13px; font-size: 1.15rem; }
+  .round-btn kbd { display: none; }
+  .gbtn.purple { white-space: nowrap; padding: 0.35rem 0.6rem; font-size: 0.8rem; }
+  .gbtn.purple .long { display: none; }
+  .app.game .minimap { width: 120px; height: 120px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .coin, .meter-btn.fog, .coins strong.pop, .coins em { animation: none; }
+}

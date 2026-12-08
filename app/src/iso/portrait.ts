@@ -3,6 +3,8 @@
 import * as THREE from 'three'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
 import type { HatId, Look } from '../game/state'
+import { attachHuman } from './glbCharacter'
+import { carLoaded } from './carGLB'
 import { car, character, hatOnly } from './models'
 
 let r: THREE.WebGLRenderer | null = null
@@ -46,12 +48,47 @@ export function portraitOf(look: Look) {
   return u
 }
 
+// The realistic CC0 body (same attachHuman path as the room and city), snapshotted once per look in its idle
+// pose. Async because the GLB has to load; callers show portraitOf() until it is ready.
+const humans = new Map<string, Promise<string | null>>()
+const humanDone = new Map<string, string>()
+/** The realistic snapshot if it has already been made, else undefined. */
+export const humanPortraitReady = (look: Look) => humanDone.get(JSON.stringify(look))
+export function humanPortrait(look: Look): Promise<string | null> {
+  const k = JSON.stringify(look)
+  let p = humans.get(k)
+  if (!p) {
+    p = (async () => {
+      const rig = new THREE.Group()
+      rig.userData.keep = true
+      const h = await attachHuman(rig, look)
+      if (!h) return null
+      h.mixer.update(0)
+      const url = shoot(rig, 40, 60, 2.6, 1.12)
+      h.mixer.stopAllAction()
+      h.mixer.uncacheRoot(h.obj)
+      h.obj.traverse((o) => {
+        const m = o as THREE.SkinnedMesh
+        if (!m.isSkinnedMesh) return // hats are shared cached meshes
+        ;(Array.isArray(m.material) ? m.material : [m.material]).forEach((x) => x.dispose())
+        m.skeleton.dispose()
+      })
+      humanDone.set(k, url)
+      return url
+    })().catch(() => null)
+    humans.set(k, p)
+  }
+  return p
+}
+
 export function carImage(carId: string) {
   const k = 'car' + carId
   let u = cache.get(k)
   if (!u) {
+    // the real GLB car once its model is in (car() falls back to the box car); only the real one is cached
+    const real = carLoaded(carId)
     u = shoot(car(carId), 72, 44, 3.2, 0.7, 0.9, 0.45)
-    cache.set(k, u)
+    if (real) cache.set(k, u)
   }
   return u
 }

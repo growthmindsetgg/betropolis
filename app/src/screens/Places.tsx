@@ -2,21 +2,27 @@ import { useCallback, useEffect, useState } from 'react'
 import type { ChainClient, Challenge } from '../chain/types'
 import { Avatar, CarSprite, HatIcon } from '../game/Avatar'
 import { CARS, CENTRE_RANK, Dispatch, HATS, maxChallengeSol, OUTFITS, Player, priceFor, RIVALS, TRAITS } from '../game/state'
+import { ShopRoom, type ShopRoomId } from './ShopRoom'
 
-export function Shell({ title, onLeave, children }: { title: string; onLeave: () => void; children: React.ReactNode }) {
+export function Shell({ title, onLeave, children, room }: { title: string; onLeave: () => void; children: React.ReactNode; room?: ShopRoomId }) {
+  // the 3D interior behind the panel; until it is ready (or if WebGL fails) the panel keeps its flat look
+  const [roomState, setRoomState] = useState<'wait' | 'ok' | 'fail'>('wait')
   useEffect(() => {
     const esc = (e: KeyboardEvent) => e.key === 'Escape' && onLeave()
     window.addEventListener('keydown', esc)
     return () => window.removeEventListener('keydown', esc)
   }, [onLeave])
   return (
-    <div className="place" role="dialog" aria-label={title}>
-      <header className="place-head">
-        <h2>{title}</h2>
-        <button className="btn" onClick={onLeave} autoFocus>Leave <kbd>Esc</kbd></button>
-      </header>
-      {children}
-    </div>
+    <>
+      {room && roomState !== 'fail' && <ShopRoom id={room} onReady={() => setRoomState('ok')} onFail={() => setRoomState('fail')} />}
+      <div className={room && roomState === 'ok' ? 'place has-room' : 'place'} role="dialog" aria-label={title}>
+        <header className="place-head">
+          <h2>{title}</h2>
+          <button className="btn" onClick={onLeave} autoFocus>Leave <kbd>Esc</kbd></button>
+        </header>
+        {children}
+      </div>
+    </>
   )
 }
 
@@ -35,7 +41,7 @@ export function Clothing({ player, dispatch, onLeave }: { player: Player; dispat
   const { msg, buy } = useBuy(player, dispatch)
   const wear = (patch: Partial<Player['look']>) => dispatch({ type: 'patch', patch: { look: { ...player.look, ...patch } } })
   return (
-    <Shell title="Threads clothing" onLeave={onLeave}>
+    <Shell title="Threads clothing" onLeave={onLeave} room="clothing">
       <div className="shop">
         <div className="mirror small"><Avatar look={player.look} size={240} /></div>
         <div className="shelf">
@@ -46,7 +52,7 @@ export function Clothing({ player, dispatch, onLeave }: { player: Player; dispat
             {OUTFITS.filter((o) => !o.starter).map((o) => {
               const owned = player.outfits.includes(o.id)
               return (
-                <div key={o.id} className="item panel">
+                <div key={o.id} className="item panel" data-pick={o.id}>
                   <Avatar look={{ ...player.look, outfit: o.id, hat: 'none' }} size={110} />
                   <strong>{o.name}</strong>
                   {owned ? (
@@ -63,7 +69,7 @@ export function Clothing({ player, dispatch, onLeave }: { player: Player; dispat
             {HATS.map((h) => {
               const owned = player.hats.includes(h.id)
               return (
-                <div key={h.id} className="item panel">
+                <div key={h.id} className="item panel" data-pick={h.id}>
                   <HatIcon hat={h.id} width={84} />
                   <strong>{h.name}</strong>
                   {owned ? (
@@ -84,12 +90,12 @@ export function Clothing({ player, dispatch, onLeave }: { player: Player; dispat
 export function Dealership({ player, dispatch, onLeave }: { player: Player; dispatch: Dispatch; onLeave: () => void }) {
   const { msg, buy } = useBuy(player, dispatch)
   return (
-    <Shell title="Island Motors" onLeave={onLeave}>
+    <Shell title="Island Motors" onLeave={onLeave} room="dealership">
       {msg && <p className="toast" role="status">{msg}</p>}
       <p className="meta">Your car parks outside your house. Buying a new one trades in the old one for nothing, so choose well.</p>
       <div className="grid cars">
         {CARS.map((c) => (
-          <div key={c.id} className="item panel">
+          <div key={c.id} className="item panel" data-pick={c.id}>
             <CarSprite carId={c.id} width={160} />
             <strong>{c.name}</strong>
             {player.car === c.id ? (
@@ -147,7 +153,7 @@ export function Bar({ player, client, dispatch, onLeave }: { player: Player; cli
   }
 
   return (
-    <Shell title="The Dive bar" onLeave={onLeave}>
+    <Shell title="The Dive bar" onLeave={onLeave} room="bar">
       <div className="bar">
         <form
           className="panel challenge-form"
@@ -163,6 +169,11 @@ export function Bar({ player, client, dispatch, onLeave }: { player: Player; cli
           }}
         >
           <h3>Challenge someone</h3>
+          <p className="meta">
+            {sim
+              ? 'Practice duel with play money. Connect a wallet (top bar) for a real on-chain escrow on Solana devnet.'
+              : 'Both stakes go into an on-chain escrow on Solana devnet (free test SOL, no real value). A neutral referee wallet settles it.'}
+          </p>
           <label className="field">
             <span>{sim ? 'Opponent' : 'Opponent wallet (blank = anyone can accept)'}</span>
             {sim ? (

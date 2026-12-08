@@ -2,6 +2,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { buyPm, claimPm, faucet, listPmMarkets, PmMarket, solBalance, txUrl, usdcBalance } from '../chain/pmamm'
 import type { InjectedWallet } from '../chain/wallet'
+import { friendlyMessage } from '../chain/errors'
+import { airdrop, balanceChanged } from '../chain/rpc'
 import { Dispatch, isFoggy, maxStake, Player, rewardFor } from '../game/state'
 import { Deck, OddsBar, Ticket } from './betos'
 import { takeBounty } from '../game/bpol'
@@ -57,9 +59,10 @@ export default function SolanaTab({ player, dispatch, wallet, onConnect, mine }:
       setMsg(await fn())
       await refresh()
     } catch (e) {
-      setMsg({ text: (e as Error).message, bad: true })
+      setMsg({ text: friendlyMessage(e), bad: true })
     } finally {
       setBusy(false)
+      balanceChanged()
     }
   }
 
@@ -92,7 +95,18 @@ export default function SolanaTab({ player, dispatch, wallet, onConnect, mine }:
               Get 1,000 test mUSDC
             </button>
             {sol != null && sol < 0.01 && (
-              <a className="meta" href="https://faucet.solana.com" target="_blank" rel="noreferrer">Need devnet SOL for fees? faucet.solana.com</a>
+              <button
+                className="btn small"
+                disabled={busy}
+                onClick={() =>
+                  run(async () => {
+                    const r = await airdrop(owner!.toBase58(), 1)
+                    return r.ok ? { text: '1 free devnet SOL landed for fees. Test money only.' } : { text: r.reason, bad: true }
+                  })
+                }
+              >
+                Get devnet SOL for fees
+              </button>
             )}
           </>
         ) : (

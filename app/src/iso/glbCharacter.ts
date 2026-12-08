@@ -5,7 +5,8 @@
 import * as THREE from 'three'
 import { GLTF, GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js'
-import { Look, OUTFITS } from '../game/state'
+import { HatId, Look, OUTFITS } from '../game/state'
+import { buildHatOnly } from './human'
 
 type Model = 'suit' | 'casual' | 'hoodie'
 const FILE: Record<Model, string> = { suit: 'man_suit', casual: 'man_casual', hoodie: 'man_hoodie' }
@@ -33,6 +34,58 @@ export interface HumanGLB {
   wave: THREE.AnimationAction
   cur: THREE.AnimationAction
   procedural: THREE.Object3D[]
+  hat: THREE.Object3D | null
+}
+
+/**
+ * Put the store hat (same meshes as the procedural rig, from human.ts) on the head bone so it follows every
+ * animation. The hat is placed in model space (the GLB's own y-up units, face towards +z) on top of the head
+ * mesh, then moved into the bone's frame: skinned world = boneWorld * boneInverse * geometry.
+ */
+function attachHat(obj: THREE.Object3D, id: HatId): THREE.Object3D | null {
+  if (id === 'none') return null
+  let head: THREE.SkinnedMesh | null = null
+  obj.traverse((o) => {
+    const m = o as THREE.SkinnedMesh
+    if (!head && m.isSkinnedMesh && (Array.isArray(m.material) ? m.material : [m.material]).some((x) => x.name === 'Hair')) head = m
+  })
+  const mesh = head as THREE.SkinnedMesh | null
+  if (!mesh) return null
+  const idx = mesh.skeleton.bones.findIndex((b) => b.name === 'Head')
+  if (idx < 0) return null
+  const bone = mesh.skeleton.bones[idx]
+  // GLTFLoader binds with an identity matrix, so skinning maps raw geometry space (z-up, cm-ish units) straight
+  // through the bone inverses. Measure the head in the model's own y-up space (the mesh node's transform).
+  obj.updateMatrixWorld(true)
+  const rel = new THREE.Matrix4().copy(obj.matrixWorld).invert().multiply(mesh.matrixWorld)
+  if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox()
+  const box = mesh.geometry.boundingBox!.clone().applyMatrix4(rel) // head + hair, model space, y-up, face +z
+  const width = box.max.x - box.min.x
+  // procedural hats are built for a head about 0.6 wide with its top at y 2.24; scale up a touch to clear the hair
+  const s = (width / 2) * 1.17 / 0.3
+  const inner = buildHatOnly(id)
+  inner.position.set(0, -2.24, 0)
+  const place = new THREE.Group()
+  place.position.set((box.min.x + box.max.x) / 2, box.max.y - width * 0.03, box.max.z - width * 0.57) // skull centre sits behind the nose
+  place.scale.setScalar(s)
+  place.add(inner)
+  place.updateMatrix()
+  const hat = new THREE.Group()
+  const toGeo = rel.clone().invert().multiply(place.matrix)
+  new THREE.Matrix4().multiplyMatrices(mesh.skeleton.boneInverses[idx], toGeo).decompose(hat.position, hat.quaternion, hat.scale)
+  hat.add(place)
+  place.position.set(0, 0, 0)
+  place.scale.setScalar(1)
+  hat.userData.hat = id
+  hat.traverse((o) => {
+    const m = o as THREE.Mesh
+    if (m.isMesh) {
+      m.castShadow = true
+      m.frustumCulled = false
+    }
+  })
+  bone.add(hat)
+  return hat
 }
 
 /** Load the body for this look and swap it in for the procedural rig's meshes. Safe to call and forget. */
@@ -78,6 +131,7 @@ export async function attachHuman(rig: THREE.Group, look: Look): Promise<HumanGL
     })
     mesh.material = Array.isArray(mesh.material) ? next : next[0]
   })
+  const hat = attachHat(obj, look.hat)
   const clip = (name: string) => g.animations.find((a) => a.name.replace(/^.*\|/, '') === name)!
   const mixer = new THREE.AnimationMixer(obj)
   const idle = mixer.clipAction(clip('Idle'))
@@ -90,7 +144,7 @@ export async function attachHuman(rig: THREE.Group, look: Look): Promise<HumanGL
   const procedural = rig.children.slice()
   procedural.forEach((c) => (c.visible = false))
   rig.add(obj)
-  const h: HumanGLB = { obj, mixer, idle, walk, run, wave, cur: idle, procedural }
+  const h: HumanGLB = { obj, mixer, idle, walk, run, wave, cur: idle, procedural, hat }
   rig.userData.human = h
   return h
 }

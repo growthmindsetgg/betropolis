@@ -1,15 +1,28 @@
 import * as THREE from 'three'
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { IsoView } from '../iso/engine'
 import { character } from '../iso/models'
-import { carImage, hatImage, portraitOf } from '../iso/portrait'
+import { carImage, hatImage, humanPortrait, humanPortraitReady, portraitOf } from '../iso/portrait'
 import { HatId, Look } from './state'
 
 const pix = { imageRendering: 'auto' as const } // portraits are rendered supersampled, so scale them smoothly
 
-/** Portrait of the character. `size` is the rendered height in CSS px. */
+/** Portrait of the character. `size` is the rendered height in CSS px. Shows the realistic body once its
+ *  snapshot is ready (the procedural portrait stands in until then, or for good if the model can't load). */
 export function Avatar({ look, size = 120 }: { look: Look; size?: number; walking?: boolean }) {
-  return <img src={portraitOf(look)} alt="" width={Math.round((size * 40) / 60)} height={size} style={pix} className="avatar" />
+  const key = JSON.stringify(look)
+  const [real, setReal] = useState<{ key: string; url: string } | null>(null)
+  useEffect(() => {
+    let live = true
+    humanPortrait(look).then((url) => {
+      if (live && url) setReal({ key, url })
+    })
+    return () => {
+      live = false
+    }
+  }, [key]) // eslint-disable-line react-hooks/exhaustive-deps
+  const src = (real?.key === key ? real.url : humanPortraitReady(look)) ?? portraitOf(look)
+  return <img src={src} alt="" width={Math.round((size * 40) / 60)} height={size} style={pix} className="avatar" />
 }
 
 export function CarSprite({ carId, width = 90 }: { carId: string; width?: number }) {

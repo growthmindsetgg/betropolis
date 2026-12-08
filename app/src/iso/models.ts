@@ -4,6 +4,7 @@ import * as THREE from 'three'
 import { CARS, HatId, Look } from '../game/state'
 import { buildCharacter, buildHatOnly, seatPose, walkCycle, type CharacterRig } from './human'
 import { box, facadeTex, group, hex, mat, pixelTex, rng, signTex } from './kit'
+import { carLoaded, glbCar } from './carGLB'
 
 // ---------- characters (HD stylised humans, built in human.ts) ----------
 export type { CharacterRig }
@@ -30,7 +31,25 @@ export function hatOnly(id: HatId) {
 }
 
 // ---------- cars ----------
+/**
+ * A static car at the original toy size (world size / 1.3), facing +z: the real GLB car (carGLB.ts) when its
+ * model has loaded (it starts loading at boot), else the procedural box car.
+ */
 export function car(carId: string) {
+  if (carLoaded(carId)) {
+    const m = glbCar(carId, false)
+    if (m) {
+      m.scale.setScalar(1 / 1.3)
+      const g = new THREE.Group()
+      g.add(m)
+      return g
+    }
+  }
+  return boxCar(carId)
+}
+
+/** The original box car (also what bakedCar() collapses as its placeholder). */
+export function boxCar(carId: string) {
   const c = CARS.find((x) => x.id === carId) ?? CARS[0]
   const g = new THREE.Group()
   const L = c.kind === 'compact' ? 2.6 : c.kind === 'suv' ? 3.6 : 3.4

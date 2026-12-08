@@ -1,0 +1,26 @@
+/* Top-bar wallet area (WalletButton.tsx) */
+.wallet-area { position: relative; display: inline-flex; flex-wrap: nowrap; align-items: center; gap: 0.4rem; }
+.net-badge { display: inline-block; padding: 0.15rem 0.5rem; border: 2px solid var(--ink, #1d1b3a); border-radius: 999px; background: #ffe066; color: #1d1b3a; font-weight: 800; font-size: 0.72rem; letter-spacing: 0.02em; text-transform: uppercase; white-space: nowrap; }
+.net-badge.bad { background: #ff6b6b; color: #fff; }
+.wallet-chip { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.wallet-chip b { font-weight: 800; }
+.wallet-bal { opacity: 0.85; }
+.wallet-menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 70; width: min(320px, 90vw); display: grid; gap: 0.25rem; padding: 0.6rem; background: #fffaf0; color: #1d1b3a; border: 3px solid var(--ink, #1d1b3a); border-radius: 10px; box-shadow: 3px 3px 0 var(--ink, #1d1b3a); }
+.wallet-menu p { margin: 0 0 0.35rem; font-size: 0.8rem; line-height: 1.35; }
+.wallet-menu button, .wallet-menu a { display: block; text-align: left; padding: 0.4rem 0.5rem; border: 0; border-radius: 6px; background: transparent; color: inherit; font: inherit; font-weight: 700; text-decoration: none; cursor: pointer; }
+.wallet-menu button:hover, .wallet-menu a:hover, .wallet-menu button:focus-visible, .wallet-menu a:focus-visible { background: #f1e6cf; }
+.wallet-menu button:disabled { opacity: 0.5; cursor: default; }
+.wallet-toast { position: fixed; top: 70px; left: 50%; transform: translateX(-50%); z-index: 75; max-width: min(560px, 92vw); margin: 0; display: flex; align-items: center; gap: 0.5rem; padding: 0.55rem 0.8rem; background: #e7f9ec; color: #14361f; border: 3px solid var(--ink, #1d1b3a); border-radius: 10px; box-shadow: 3px 3px 0 var(--ink, #1d1b3a); font-weight: 700; font-size: 0.9rem; }
+.wallet-toast.bad { background: #ffe3e0; color: #5a1410; }
+.wallet-toast a { color: inherit; text-decoration: underline; white-space: nowrap; }
+.wallet-toast button { margin-left: auto; border: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; padding: 0 0.2rem; }
+.wallet-overlay { position: fixed; inset: 0; z-index: 80; display: grid; place-items: center; padding: 1rem; background: rgba(15, 18, 40, 0.6); }
+.wallet-picker { width: min(380px, 100%); display: grid; gap: 0.7rem; padding: 1rem; background: #fffaf0; color: #1d1b3a; border: 3px solid var(--ink, #1d1b3a); border-radius: 12px; box-shadow: 4px 4px 0 var(--ink, #1d1b3a); }
+.wallet-picker header { display: flex; align-items: center; justify-content: space-between; font-size: 1.1rem; }
+.wallet-picker p { margin: 0; line-height: 1.4; }
+.wallet-list { display: grid; gap: 0.45rem; }
+.wallet-list .btn { width: 100%; justify-content: center; text-align: center; text-decoration: none; }
+/* inside the floating game HUD: badge and button side by side */
+.ghud-right .wallet-area { flex-wrap: nowrap; }
+@media (max-width: 720px) { .ghud-right .net-badge { display: none; } }
+.ghud-right .wallet-area .gbtn { white-space: nowrap; }
