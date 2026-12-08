@@ -24,6 +24,27 @@ export interface Player {
   car: string | null
   stats: { resolved: number; won: number; streak: number; bestStreak: number }
   lastAllowance: string | null
+  // ---- daily life (all optional so older saves load; see withDefaults) ----
+  calls?: number // bets placed, any market
+  food?: Record<string, number> // inventory: food id -> count
+  hunger?: number // 100 full .. 0 starving
+  hungerAt?: number // ms timestamp of the last hunger update
+  fedUntil?: number // ms: a proper meal keeps you Fed for a while
+  meals?: number // things eaten
+  cooked?: number // recipes cooked at home
+  shift?: Shift
+  achievements?: Record<string, number> // id -> unlocked at (ms)
+}
+
+export interface Shift {
+  lastDay: number // UTC day of the last daily shift (-1 = never)
+  streak: number
+  best: number
+  shifts: number // daily shifts worked
+  extra: number // extra shifts taken while broke
+  freezeWeek: number // UTC week a streak freeze was last used
+  extraDay: number // UTC day of the last extra shift
+  extraToday: number
 }
 
 export const TRAITS: Record<TraitId, { name: string; perk: string }> = {
@@ -66,7 +87,84 @@ export const CARS: Car[] = [
 ]
 
 export const STARTING_CASH = 2000
-export const ALLOWANCE = 200
+
+// ---------- food ----------
+export type FoodId = 'carrot' | 'tomato' | 'eggs' | 'rice' | 'noodles' | 'greens' | 'burger' | 'fries' | 'shake' | 'nuggets' | 'stirfry' | 'omelette' | 'ramen'
+export interface Food { id: FoodId; name: string; icon: string; hunger: number; price: number; fed?: number; where: 'mart' | 'burger' | 'kitchen'; blurb: string }
+export const FOODS: Record<FoodId, Food> = {
+  carrot: { id: 'carrot', name: 'Carrots', icon: '🥕', hunger: 6, price: 8, where: 'mart', blurb: 'Crunchy. Better cooked.' },
+  tomato: { id: 'tomato', name: 'Tomatoes', icon: '🍅', hunger: 6, price: 8, where: 'mart', blurb: 'For omelettes and stir-fries.' },
+  greens: { id: 'greens', name: 'Greens', icon: '🥬', hunger: 5, price: 10, where: 'mart', blurb: 'Touch grass, eat grass.' },
+  eggs: { id: 'eggs', name: 'Eggs', icon: '🥚', hunger: 8, price: 12, where: 'mart', blurb: 'Protein for long trading days.' },
+  rice: { id: 'rice', name: 'Rice', icon: '🍚', hunger: 10, price: 12, where: 'mart', blurb: 'The base of every cheap meal.' },
+  noodles: { id: 'noodles', name: 'Instant noodles', icon: '🍜', hunger: 14, price: 15, where: 'mart', blurb: 'Bear market staple.' },
+  burger: { id: 'burger', name: 'Wagie Burger', icon: '🍔', hunger: 45, price: 40, fed: 2, where: 'burger', blurb: 'Double patty, extra copium.' },
+  fries: { id: 'fries', name: 'Fries', icon: '🍟', hunger: 20, price: 20, where: 'burger', blurb: 'Salty like your last trade.' },
+  shake: { id: 'shake', name: 'Moon Shake', icon: '🥤', hunger: 15, price: 25, where: 'burger', blurb: 'Vanilla, to the moon.' },
+  nuggets: { id: 'nuggets', name: 'Nuggies', icon: '🍗', hunger: 25, price: 28, where: 'burger', blurb: 'Ten pieces of pure alpha.' },
+  stirfry: { id: 'stirfry', name: 'Veg stir-fry', icon: '🥘', hunger: 55, price: 0, fed: 2, where: 'kitchen', blurb: 'Home cooked. Cheaper than eating out.' },
+  omelette: { id: 'omelette', name: 'Omelette', icon: '🍳', hunger: 40, price: 0, fed: 2, where: 'kitchen', blurb: 'Breakfast of champions.' },
+  ramen: { id: 'ramen', name: 'Loaded ramen', icon: '🍲', hunger: 50, price: 0, fed: 2, where: 'kitchen', blurb: 'Noodles that made it.' },
+}
+export const RECIPES: { out: FoodId; needs: Partial<Record<FoodId, number>> }[] = [
+  { out: 'stirfry', needs: { rice: 1, carrot: 1, greens: 1 } },
+  { out: 'omelette', needs: { eggs: 1, tomato: 1 } },
+  { out: 'ramen', needs: { noodles: 1, eggs: 1, greens: 1 } },
+]
+export const HUNGRY = 25 // below this: Brain fog
+export const OFFLINE_FLOOR = 40 // hunger never drops below this while you're away
+
+// ---------- Wagie Burger shifts (the daily check-in) ----------
+export const SHIFT_BASE = 100
+export const SHIFT_STEP = 25
+export const SHIFT_MAX = 300
+export const EXTRA_SHIFT_PAY = 60
+export const BROKE = 100 // under this you can always take an extra shift
+export const STREAK_BONUS: Record<number, number> = { 7: 750, 14: 1500, 30: 3000 }
+export const utcDay = (t = Date.now()) => Math.floor(t / 86_400_000)
+export const shiftPay = (streak: number) => Math.min(SHIFT_MAX, SHIFT_BASE + SHIFT_STEP * (streak - 1))
+export const NEW_SHIFT: Shift = { lastDay: -1, streak: 0, best: 0, shifts: 0, extra: 0, freezeWeek: -1, extraDay: -1, extraToday: 0 }
+
+/** What today's shift looks like before you work it. */
+export function shiftStatus(p: Player, now = Date.now()) {
+  const sh = p.shift ?? NEW_SHIFT
+  const today = utcDay(now)
+  const week = Math.floor(today / 7)
+  if (sh.lastDay > today) return { kind: 'clock' as const }
+  if (sh.lastDay === today) {
+    if (p.cash < BROKE) return { kind: 'extra' as const, pay: EXTRA_SHIFT_PAY }
+    return { kind: 'done' as const, nextInMs: (today + 1) * 86_400_000 - now }
+  }
+  const missed = sh.lastDay < 0 ? Infinity : today - sh.lastDay - 1
+  const freeze = missed === 1 && sh.freezeWeek !== week
+  const streak = missed === 0 || freeze ? sh.streak + 1 : 1
+  return { kind: 'daily' as const, streak, pay: shiftPay(streak), bonus: STREAK_BONUS[streak] ?? 0, freeze, lost: sh.streak > 0 && streak === 1 }
+}
+
+// ---------- achievements ----------
+export interface Achievement { id: string; name: string; how: string; reward: number; check?: (p: Player) => boolean; soon?: string }
+export const ACHIEVEMENTS: Achievement[] = [
+  { id: 'wagmi', name: 'Wagmi', how: 'Work your first shift at Wagie Burger', reward: 100, check: (p) => (p.shift?.shifts ?? 0) >= 1 },
+  { id: 'locked_in', name: 'Locked In', how: 'Work 7 days in a row', reward: 500, check: (p) => (p.shift?.best ?? 0) >= 7 },
+  { id: 'eotm', name: 'Employee of the Month', how: 'Work 30 days in a row', reward: 2500, check: (p) => (p.shift?.best ?? 0) >= 30 },
+  { id: 'grill', name: 'Back to the Grill', how: 'Take an extra shift after going broke', reward: 100, check: (p) => (p.shift?.extra ?? 0) >= 1 },
+  { id: 'first_call', name: 'First Call', how: 'Place your first bet on any market', reward: 100, check: (p) => (p.calls ?? 0) >= 1 },
+  { id: 'called_it', name: 'Called It', how: 'Win a bet', reward: 200, check: (p) => p.stats.won >= 1 },
+  { id: 'hot_hand', name: 'Hot Hand', how: 'Win 5 bets in a row', reward: 500, check: (p) => p.stats.bestStreak >= 5 },
+  { id: 'oracle', name: 'Oracle', how: 'Win 10 bets in a row', reward: 2500, check: (p) => p.stats.bestStreak >= 10 },
+  { id: 'chef', name: 'Let Him Cook', how: 'Cook a meal at home', reward: 150, check: (p) => (p.cooked ?? 0) >= 1 },
+  { id: 'foodie', name: 'Snack Maxxing', how: 'Eat 20 things', reward: 200, check: (p) => (p.meals ?? 0) >= 20 },
+  { id: 'drip', name: 'Drip Check', how: 'Own 3 bought outfits', reward: 300, check: (p) => p.outfits.filter((id) => !OUTFITS.find((o) => o.id === id)?.starter).length >= 3 },
+  { id: 'wheels', name: 'Wheels', how: 'Buy your first car', reward: 200, check: (p) => p.car != null },
+  { id: 'whale', name: 'Whale', how: 'Reach 100,000 BPOL net worth', reward: 5000, check: (p) => p.cash + itemValue(p) >= 100_000 },
+  { id: 'all_in', name: 'All In', how: 'Bet your whole balance on one thing, and win', reward: 1000, soon: 'with the casino' },
+  { id: 'rugged', name: 'Rugged', how: 'Lose an All In', reward: 50, soon: 'with the casino' },
+  { id: 'contrarian', name: 'Contrarian', how: 'Win a bet the crowd priced under 25%', reward: 750, soon: 'with BetOS' },
+  { id: 'diamond', name: 'Diamond Hands', how: 'Hold a losing position to resolution and win', reward: 500, soon: 'with BetOS' },
+  { id: 'exit_liq', name: 'Exit Liquidity', how: 'Buy in above 90% and lose', reward: 50, soon: 'with BetOS' },
+  { id: 'touch_grass', name: 'Touch Grass', how: 'Visit every district', reward: 400, soon: 'with the districts' },
+  { id: 'keys', name: 'Keys to the City', how: 'Earn a season key to the city centre', reward: 1000, soon: 'with seasons' },
+]
 
 export function priceFor(p: Player, base: number) {
   return Math.round(p.trait === 'baller' ? base * 0.85 : base)
@@ -90,6 +188,13 @@ type Action =
   | { type: 'patch'; patch: Partial<Player> }
   | { type: 'cash'; delta: number }
   | { type: 'betResult'; won: boolean }
+  | { type: 'call' }
+  | { type: 'tick'; now: number }
+  | { type: 'buyFood'; id: FoodId; qty?: number; price: number }
+  | { type: 'eat'; id: FoodId; now: number }
+  | { type: 'cook'; out: FoodId }
+  | { type: 'shift'; extra: boolean; pay: number; now: number }
+  | { type: 'unlock'; id: string; reward: number; now: number }
   | { type: 'reset' }
 
 const KEY = 'btp_player_v1'
@@ -104,6 +209,76 @@ function reducer(s: Player | null, a: Action): Player | null {
       return s && { ...s, ...a.patch }
     case 'cash':
       return s && { ...s, cash: s.cash + a.delta }
+    case 'call':
+      return s && { ...s, calls: (s.calls ?? 0) + 1 }
+    case 'tick': {
+      if (!s) return s
+      const p = withDefaults(s)
+      const away = a.now - p.hungerAt!
+      if (away < 1000) return s
+      // 2 points per 10 minutes; a long gap means you were away, and you never starve while offline
+      const drop = (away / 600_000) * 2
+      const online = away < 120_000
+      const hunger = online ? Math.max(0, p.hunger! - drop) : Math.max(Math.min(p.hunger!, OFFLINE_FLOOR), p.hunger! - drop)
+      return { ...s, hunger, hungerAt: a.now }
+    }
+    case 'buyFood': {
+      if (!s) return s
+      const qty = a.qty ?? 1
+      if (s.cash < a.price) return s
+      const food = { ...(s.food ?? {}) }
+      food[a.id] = (food[a.id] ?? 0) + qty
+      return { ...s, cash: s.cash - a.price, food }
+    }
+    case 'eat': {
+      if (!s) return s
+      const have = s.food?.[a.id] ?? 0
+      if (have < 1) return s
+      const f = FOODS[a.id]
+      const p = withDefaults(s)
+      return {
+        ...s,
+        food: { ...s.food, [a.id]: have - 1 },
+        hunger: Math.min(100, p.hunger! + f.hunger),
+        hungerAt: a.now,
+        fedUntil: f.fed ? Math.max(p.fedUntil ?? 0, a.now + f.fed * 3_600_000) : s.fedUntil,
+        meals: (s.meals ?? 0) + 1,
+      }
+    }
+    case 'cook': {
+      if (!s) return s
+      const r = RECIPES.find((x) => x.out === a.out)
+      const food = { ...(s.food ?? {}) }
+      if (!r || !Object.entries(r.needs).every(([id, n]) => (food[id] ?? 0) >= n!)) return s
+      for (const [id, n] of Object.entries(r.needs)) food[id] -= n!
+      food[a.out] = (food[a.out] ?? 0) + 1
+      return { ...s, food, cooked: (s.cooked ?? 0) + 1 }
+    }
+    case 'shift': {
+      if (!s) return s
+      const st = shiftStatus(s, a.now)
+      const sh = { ...NEW_SHIFT, ...s.shift }
+      const today = utcDay(a.now)
+      if (a.extra) {
+        if (st.kind !== 'extra') return s
+        sh.extra++
+        sh.extraToday = sh.extraDay === today ? sh.extraToday + 1 : 1
+        sh.extraDay = today
+      } else {
+        if (st.kind !== 'daily') return s
+        if (st.freeze) sh.freezeWeek = Math.floor(today / 7)
+        sh.streak = st.streak
+        sh.best = Math.max(sh.best, st.streak)
+        sh.lastDay = today
+        sh.shifts++
+      }
+      // staff meal: every shift comes with a free burger
+      const food = { ...(s.food ?? {}), burger: (s.food?.burger ?? 0) + 1 }
+      return { ...s, cash: s.cash + a.pay, shift: sh, food }
+    }
+    case 'unlock':
+      if (!s || s.achievements?.[a.id]) return s
+      return { ...s, cash: s.cash + a.reward, achievements: { ...s.achievements, [a.id]: a.now } }
     case 'betResult': {
       if (!s) return s
       const streak = a.won ? s.stats.streak + 1 : 0
@@ -124,7 +299,7 @@ export function usePlayer() {
   const [player, dispatch] = useReducer(reducer, null, () => {
     try {
       const raw = localStorage.getItem(KEY)
-      return raw ? (JSON.parse(raw) as Player) : null
+      return raw ? withDefaults(JSON.parse(raw) as Player) : null
     } catch {
       return null
     }
@@ -136,6 +311,23 @@ export function usePlayer() {
   return [player, dispatch] as const
 }
 export type Dispatch = ReturnType<typeof usePlayer>[1]
+
+/** Fill in the daily-life fields for saves made before they existed. */
+export function withDefaults(p: Player): Player {
+  return {
+    ...p,
+    calls: p.calls ?? p.stats.resolved,
+    food: p.food ?? {},
+    hunger: p.hunger ?? 80,
+    hungerAt: p.hungerAt ?? Date.now(),
+    meals: p.meals ?? 0,
+    cooked: p.cooked ?? 0,
+    shift: { ...NEW_SHIFT, ...p.shift },
+    achievements: p.achievements ?? {},
+  }
+}
+export const isFed = (p: Player, now = Date.now()) => (p.fedUntil ?? 0) > now
+export const isFoggy = (p: Player) => (p.hunger ?? 80) < HUNGRY
 
 // ---------- rivals (NPC players until real multiplayer in Phase 2) ----------
 export interface Rival { name: string; wealth: number; accuracy: number; streak: number; look: Look }

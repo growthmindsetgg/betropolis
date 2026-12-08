@@ -154,6 +154,7 @@ function CityTab({ client, player, dispatch, seed }: { client: ChainClient; play
     run(async () => {
       const sol = parseFloat(amount[m.id] || '0.1')
       await client.placeBet(m, side, sol)
+      dispatch({ type: 'call' })
       return `Bet placed: ${sol} SOL on ${side ? 'Yes' : 'No'}.`
     })
 

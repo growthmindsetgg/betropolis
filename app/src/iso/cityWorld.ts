@@ -550,8 +550,10 @@ export function buildCityWorld(centreUnlocked: boolean): CityWorld {
     const t2 = apt(-32, -44, 12, 12, 18, 'cream', ROOFS[3])
     roofSign('BTC 100K?', '#1d1b3a', '#ffd166', -32, t2, -40, 8, 2.4, 0)
     apt(-15, -44, 12, 12, 14, 'peach', ROOFS[1])
-    shop(-31, -30, 'S', 12, 6, 4.5, 'coral', ROOFS[3], 'Cafe', '#6b4128', 0xff6b57)
-    shop(-15, -30, 'S', 12, 6, 4.5, 'butter', ROOFS[3], 'Pizza', '#e2483d', 0x2f8f5b)
+    const mart = shop(-31, -30, 'S', 12, 6, 4.5, 'mint', ROOFS[2], 'Corner Mart', '#2f8f5b', 0xffd166)
+    lot('mart', 'Corner Mart', mart, -31, Y_G + 6, -30)
+    const wagie = shop(-15, -30, 'S', 12, 6, 4.5, 'butter', ROOFS[3], 'Wagie Burger', '#e2483d', 0xffc21a)
+    lot('burger', 'Wagie Burger', wagie, -15, Y_G + 6, -30)
   }
 
   // ---- C2R0 / C3R0: downtown ----
@@ -921,7 +923,7 @@ const CAR_HZ = 1.8
 /** Returns a list of problems (empty = OK): lots, spawn and car spots vs land, blockers and reachability. */
 export function validateWorld(world: CityWorld): string[] {
   const out: string[] = []
-  const ids: Place[] = ['home', 'clothing', 'dealership', 'bar', 'centre', 'leaderboard']
+  const ids: Place[] = ['home', 'clothing', 'dealership', 'bar', 'centre', 'leaderboard', 'burger', 'mart']
   for (const id of ids) if (!world.lots.some((l) => l.id === id)) out.push(`missing lot: ${id}`)
   const hit = (x0: number, x1: number, z0: number, z1: number) => world.blockers.find((b) => x1 > b.x0 && x0 < b.x1 && z1 > b.z0 && z0 < b.z1)
   const point = (name: string, x: number, z: number) => {

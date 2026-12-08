@@ -5,7 +5,7 @@ import { buildHouse } from '../iso/house'
 import type { HouseSpot, HouseWorld } from '../iso/houseTypes'
 import { animateWalk, character, CharacterRig } from '../iso/models'
 import { navGrid } from '../iso/nav'
-import { ALLOWANCE, Dispatch, HATS, OUTFITS, Player, rewardFor } from '../game/state'
+import { Dispatch, Player, shiftStatus } from '../game/state'
 import { axes, CLICK_SLOP, MOVE_CODES, typing } from '../game/input'
 
 // The house is expensive to build; make it once and reuse it between visits.
@@ -24,13 +24,12 @@ export const dayIndex = () => Math.floor(Date.now() / 86_400_000)
 
 type Spot = HouseWorld['spots'][number]
 
-export function Room({ player, dispatch, openPC, goOutside }: { player: Player; dispatch: Dispatch; openPC: () => void; goOutside: () => void }) {
+export function Room({ player, openPC, goOutside, openInventory }: { player: Player; dispatch: Dispatch; openPC: () => void; goOutside: () => void; openInventory: (tab?: 'wear' | 'food') => void }) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const frameRef = useRef<HTMLDivElement>(null)
   const tagRef = useRef<HTMLDivElement>(null)
   const [note, setNote] = useState<string | null>(null)
   const [focusSpot, setFocusSpot] = useState<{ id: HouseSpot; label: string; near: boolean } | null>(null)
-  const [wardrobe, setWardrobe] = useState(false)
   const [tutorial, setTutorial] = useState(() => !localStorage.getItem(TUTORIAL_KEY))
   const actionsRef = useRef<Record<HouseSpot, () => void>>({} as Record<HouseSpot, () => void>)
   const walkToRef = useRef<(id: HouseSpot) => void>(() => {})
@@ -50,21 +49,12 @@ export function Room({ player, dispatch, openPC, goOutside }: { player: Player; 
   }, [note])
 
   const sleep = () => {
-    const today = dayIndex()
-    const raw = player.lastAllowance
-    // older saves stored a date string: that only blocks a claim if it was today
-    const lastDay = raw == null ? -1 : /^\d+$/.test(raw) ? Number(raw) : raw === new Date().toDateString() ? today : -1
-    if (lastDay > today) return setNote('Your clock looks off. The allowance comes back tomorrow.')
-    if (lastDay === today) {
-      const ms = (today + 1) * 86_400_000 - Date.now()
-      return setNote(`You already slept today. Next allowance in ${Math.floor(ms / 3_600_000)} h ${Math.floor((ms % 3_600_000) / 60_000)} m.`)
-    }
-    const amt = rewardFor(player, ALLOWANCE)
-    dispatch({ type: 'patch', patch: { lastAllowance: String(today), cash: player.cash + amt } })
-    setNote(`You wake up rested. Daily allowance: +${amt} BPOL.`)
+    // money comes from your shift now; the bed is where the day ends
+    const st = shiftStatus(player)
+    if (st.kind === 'daily') setNote(`You nap for a bit. Your shift at Wagie Burger is waiting: ${st.pay} BPOL today${st.streak > 1 ? `, day ${st.streak} of your streak` : ''}.`)
+    else setNote('You sleep like a baby. Tomorrow: another shift, another bag.')
   }
-  actionsRef.current = { pc: openPC, bed: sleep, wardrobe: () => setWardrobe((w) => !w), door: goOutside }
-
+  actionsRef.current = { pc: openPC, bed: sleep, wardrobe: () => openInventory('wear'), door: goOutside }
   useEffect(() => {
     if (!built) return
     const h = built
@@ -363,34 +353,10 @@ export function Room({ player, dispatch, openPC, goOutside }: { player: Player; 
         {tutorial && shown && (
           <div className="coach" role="status">
             <span className="keys"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span>
-            <span>to walk, or <b>click the floor</b>. Click the PC, bed or wardrobe to use them.</span>
+            <span>to walk, or <b>click the floor</b>. Click the PC, bed or wardrobe to use them. <kbd>I</kbd> opens your bag.</span>
           </div>
         )}
         {note && <p className="room-toast" role="status">{note}</p>}
-        {wardrobe && (
-          <div className="panel wardrobe">
-            <h3>Wardrobe</h3>
-            <div className="chips">
-              {player.outfits.map((id) => {
-                const o = OUTFITS.find((x) => x.id === id)!
-                return (
-                  <button key={id} className="chip" aria-pressed={player.look.outfit === id} onClick={() => dispatch({ type: 'patch', patch: { look: { ...player.look, outfit: id } } })}>
-                    <i className="dot" style={{ background: o.top }} />{o.name}
-                  </button>
-                )
-              })}
-            </div>
-            <div className="chips">
-              <button className="chip" aria-pressed={player.look.hat === 'none'} onClick={() => dispatch({ type: 'patch', patch: { look: { ...player.look, hat: 'none' } } })}>No hat</button>
-              {player.hats.map((id) => (
-                <button key={id} className="chip" aria-pressed={player.look.hat === id} onClick={() => dispatch({ type: 'patch', patch: { look: { ...player.look, hat: id } } })}>
-                  {HATS.find((x) => x.id === id)!.name}
-                </button>
-              ))}
-            </div>
-            <button className="btn small" onClick={() => setWardrobe(false)}>Close</button>
-          </div>
-        )}
       </div>
     </div>
   )

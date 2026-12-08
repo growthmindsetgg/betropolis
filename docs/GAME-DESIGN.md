@@ -204,7 +204,7 @@ A free, active player nets about **450 BPOL a day**: a suit in 3 days, a jacket 
 |---|---|---|
 | **1. Feel and controls** (built Dec 8; reset warning and stuck exchange payments move to phase 3) | Door highlight and click-to-walk entry, enter/leave transition, shop panel over the city; home spawn, click-to-move, follow camera, furniture highlight; key codes; HUD fixes; the economy exploits in section 9 | local only |
 | **2. BetOS 95** | One-card PC for all channels, stamp and coins, My bets, Esc and focus trap, a small sound set | local only |
-| **3. Daily life** | New creator, inventory, hunger with Brain fog, food counters and Corner Mart groceries, cooking, Wagie Burger shifts with streaks, quests, degen achievements, ledger, coins flying to the HUD | local only, Player v2 with a migration |
+| **3. Daily life** (creator, bag, hunger, food, Wagie Burger shifts, achievements built Dec 8; Brain fog effects on markets come with BetOS) | New creator, inventory, hunger with Brain fog, food counters and Corner Mart groceries, cooking, Wagie Burger shifts with streaks, quests, degen achievements, ledger, coins flying to the HUD | local only, Player v2 with a migration |
 | **3b. Cozy pixel art pass** | Pixel render, warm palette, day and night, lanterns, rivers, bridges, one style for home and city | local only |
 | **3c. Real markets as games** | Coin Derby race track, Call Cards binder, settlement newspaper, watch parties | local only, live price feed |
 | **4. Neon Strip** | District lighting and title cards, casino with slots and crash, duels against simulated rivals, simulated rival economy, weekly seasons | local only |

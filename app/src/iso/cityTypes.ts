@@ -2,7 +2,7 @@
 // screen (screens/City.tsx: player, camera, driving, UI). Units are metres-ish; y is up.
 import type * as THREE from 'three'
 
-export type Place = 'home' | 'clothing' | 'dealership' | 'bar' | 'centre' | 'leaderboard'
+export type Place = 'home' | 'clothing' | 'dealership' | 'bar' | 'centre' | 'leaderboard' | 'burger' | 'mart'
 
 export interface AABB { x0: number; x1: number; z0: number; z1: number }
 

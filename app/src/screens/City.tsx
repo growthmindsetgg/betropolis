@@ -86,7 +86,7 @@ export function City({ player, centreUnlocked, enter, active = true }: { player:
     const camHit = (x: number, z: number) => walls.some((b) => x > b.x0 - 0.4 && x < b.x1 + 0.4 && z > b.z0 - 0.4 && z < b.z1 + 0.4)
 
     // ---------- doors: a glowing frame, a welcome mat, and an invisible box to click ----------
-    const SHOP_COLOUR: Record<Place, number> = { home: 0xff6b57, clothing: 0xe85d9a, dealership: 0x3e7bfa, bar: 0xff9f43, centre: 0xffd166, leaderboard: 0x2fbf71 }
+    const SHOP_COLOUR: Record<Place, number> = { home: 0xff6b57, clothing: 0xe85d9a, dealership: 0x3e7bfa, bar: 0xff9f43, centre: 0xffd166, leaderboard: 0x2fbf71, burger: 0xffc21a, mart: 0x2f8f5b }
     interface Door { lot: Lot; group: THREE.Group; glow: THREE.MeshBasicMaterial; mat: THREE.MeshBasicMaterial; hit: THREE.Mesh; level: number; locked: boolean }
     const doors: Door[] = world.lots.map((lot) => {
       const e = lot.entrance
@@ -361,7 +361,7 @@ export function City({ player, centreUnlocked, enter, active = true }: { player:
       bctx.fillStyle = '#5b5a78'
       bctx.fillRect(mx, mz, w * mapScale, d * mapScale)
     }
-    const lotColour: Record<Place, string> = { home: '#ff6b57', clothing: '#b5338a', dealership: '#2d6cdf', bar: '#ff9f43', centre: '#ffd166', leaderboard: '#2f8f5b' }
+    const lotColour: Record<Place, string> = { home: '#ff6b57', clothing: '#b5338a', dealership: '#2d6cdf', bar: '#ff9f43', centre: '#ffd166', leaderboard: '#2f8f5b', burger: '#ffc21a', mart: '#7cc47a' }
     const mctx = mapRef.current!.getContext('2d')!
     const drawMap = () => {
       const c = mapRef.current!

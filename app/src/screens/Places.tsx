@@ -157,6 +157,7 @@ export function Bar({ player, client, dispatch, onLeave }: { player: Player; cli
             if (!(s > 0) || s > max) return setMsg({ text: `Stake between 0.01 and ${max} SOL. ${player.trait === 'gambler' ? '' : 'Gamblers can go up to 5 SOL.'}`, bad: true })
             run(async () => {
               await client.createChallenge(terms, s, opp.trim() || null)
+              dispatch({ type: 'call' })
               return `Challenge sent. ${s} SOL is locked in escrow until it's settled.`
             })
           }}

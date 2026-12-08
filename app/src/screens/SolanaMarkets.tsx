@@ -148,6 +148,7 @@ export default function SolanaTab({ player, dispatch, wallet, onConnect }: { pla
                       onClick={() =>
                         run(async () => {
                           const r = await buyPm(wallet, m.pubkey, side === 'yes', amt)
+                          dispatch({ type: 'call' })
                           return { text: `Bought ${money(r.tokens)} ${side === 'yes' ? 'Yes' : 'No'} shares for ${money(amt)} mUSDC.`, link: txUrl(r.sig) }
                         })
                       }

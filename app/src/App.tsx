@@ -4,7 +4,10 @@ import { resetSim, SimClient } from './chain/sim'
 import type { ChainClient } from './chain/types'
 import { connectWallet, InjectedWallet } from './chain/wallet'
 import { Avatar } from './game/Avatar'
-import { CENTRE_RANK, itemValue, Player, RIVALS, TRAITS, usePlayer } from './game/state'
+import { ACHIEVEMENTS, CENTRE_RANK, HUNGRY, isFed, itemValue, Player, RIVALS, TRAITS, usePlayer } from './game/state'
+import { typing } from './game/input'
+import { BagTab, Inventory } from './screens/Inventory'
+import { CornerMart, WagieBurger } from './screens/Food'
 import { City, Place } from './screens/City'
 import { Creator } from './screens/Creator'
 import { Markets } from './screens/Markets'
@@ -33,6 +36,45 @@ export default function App() {
   const [exchange, setExchange] = useState(false)
   const [wallet, setWallet] = useState<{ name: string; provider: InjectedWallet } | null>(null)
   const [walletErr, setWalletErr] = useState<string | null>(null)
+  const [bag, setBag] = useState<BagTab | null>(null)
+  const [banner, setBanner] = useState<{ name: string; reward: number; k: number } | null>(null)
+
+  // hunger ticks while you play (and catches up gently when you come back)
+  const alive = !!player
+  useEffect(() => {
+    if (!alive) return
+    const tick = () => dispatch({ type: 'tick', now: Date.now() })
+    tick()
+    const id = setInterval(tick, 20_000)
+    return () => clearInterval(id)
+  }, [alive, dispatch])
+
+  // achievements: unlock anything newly earned and celebrate it
+  useEffect(() => {
+    if (!player) return
+    for (const a of ACHIEVEMENTS) {
+      if (a.check && !player.achievements?.[a.id] && a.check(player)) {
+        dispatch({ type: 'unlock', id: a.id, reward: a.reward, now: Date.now() })
+        setBanner({ name: a.name, reward: a.reward, k: Date.now() })
+        break // one at a time; the next render picks up the rest
+      }
+    }
+  }, [player, dispatch])
+  useEffect(() => {
+    if (!banner) return
+    const id = setTimeout(() => setBanner(null), 3800)
+    return () => clearTimeout(id)
+  }, [banner])
+
+  // I opens the bag anywhere (the bag closes itself)
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => {
+      if (typing(e) || bag || pc || exchange) return
+      if (e.code === 'KeyI') setBag('wear')
+    }
+    window.addEventListener('keydown', k)
+    return () => window.removeEventListener('keydown', k)
+  }, [bag, pc, exchange])
 
   const sim = useMemo(() => (player ? new SimClient(player.name) : null), [player?.name]) // eslint-disable-line react-hooks/exhaustive-deps
   // the devnet client (Anchor + web3.js) is a separate chunk, fetched only once a wallet connects
@@ -79,6 +121,11 @@ export default function App() {
         <button className="btn small primary" onClick={() => setExchange(true)} title="Buy BPOL with SOL">+ BPOL</button>
         <div className="hud-stat"><span>Rank</span><strong>#{rank}</strong></div>
         <div className="hud-stat"><span>Streak</span><strong>{player.stats.streak}</strong></div>
+        <button className={`hud-hunger${(player.hunger ?? 80) < HUNGRY ? ' low' : ''}${isFed(player) ? ' fed' : ''}`} onClick={() => setBag('food')} title="Hunger: open your food">
+          <span>{(player.hunger ?? 80) < HUNGRY ? 'Brain fog' : isFed(player) ? 'Fed' : 'Hunger'}</span>
+          <i><b style={{ width: `${Math.round(player.hunger ?? 80)}%` }} /></i>
+        </button>
+        <button className="btn small" onClick={() => setBag('wear')} title="Your bag (I)">🎒 Bag</button>
         <span className="grow" />
         {wallet ? (
           <span className="mode devnet">{wallet.name} · {wallet.provider.publicKey.toBase58().slice(0, 4)}… · devnet</span>
@@ -101,7 +148,7 @@ export default function App() {
       {walletErr && <p className="toast bad" role="alert">{walletErr}</p>}
 
       <main className="stage">
-        {screen === 'room' && <Room player={player} dispatch={dispatch} openPC={() => setPc(true)} goOutside={() => setScreen('city')} />}
+        {screen === 'room' && <Room player={player} dispatch={dispatch} openPC={() => setPc(true)} goOutside={() => setScreen('city')} openInventory={(t) => setBag(t ?? 'wear')} />}
         {/* the city stays alive (frozen and blurred) behind a place's panel, so walking out is instant */}
         {screen !== 'room' && <City player={player} centreUnlocked={unlocked} enter={enter} active={screen === 'city'} />}
         {screen !== 'room' && screen !== 'city' && (
@@ -111,6 +158,8 @@ export default function App() {
             {screen === 'bar' && <Bar player={player} client={client} dispatch={dispatch} onLeave={leave} />}
             {screen === 'leaderboard' && <Leaderboard rows={rows} onLeave={leave} />}
             {screen === 'centre' && <Centre player={player} unlocked={unlocked} rank={rank} onLeave={leave} />}
+            {screen === 'burger' && <WagieBurger player={player} dispatch={dispatch} onLeave={leave} />}
+            {screen === 'mart' && <CornerMart player={player} dispatch={dispatch} onLeave={leave} />}
           </div>
         )}
       </main>
@@ -119,6 +168,17 @@ export default function App() {
         <Suspense fallback={null}>
           <Exchange player={player} dispatch={dispatch} wallet={wallet?.provider ?? null} onConnect={connect} onClose={() => setExchange(false)} />
         </Suspense>
+      )}
+      {bag && <Inventory player={player} dispatch={dispatch} atHome={screen === 'room'} tab={bag} onClose={() => setBag(null)} />}
+      {banner && (
+        <div key={banner.k} className="achv-banner" role="status">
+          <span>🏆</span>
+          <div>
+            <em>Achievement unlocked</em>
+            <strong>{banner.name}</strong>
+          </div>
+          <b>+{banner.reward.toLocaleString()} BPOL</b>
+        </div>
       )}
       {pc && <Markets client={client} player={player} dispatch={dispatch} wallet={wallet?.provider ?? null} onConnect={connect} onClose={() => setPc(false)} />}
     </div>

@@ -117,9 +117,9 @@ export function signTex(text: string, bg: string, fg = '#ffffff') {
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
     ctx.fillStyle = 'rgba(0,0,0,0.35)'
-    ctx.fillText(text.toUpperCase(), w / 2 + 1, 11)
+    ctx.fillText(text.toUpperCase(), w / 2 + 1, 11, w - 8)
     ctx.fillStyle = fg
-    ctx.fillText(text.toUpperCase(), w / 2, 10)
+    ctx.fillText(text.toUpperCase(), w / 2, 10, w - 8) // squeeze long names instead of clipping them
   })
 }
 
