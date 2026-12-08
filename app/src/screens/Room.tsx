@@ -24,7 +24,10 @@ export const dayIndex = () => Math.floor(Date.now() / 86_400_000)
 
 type Spot = HouseWorld['spots'][number]
 
-export function Room({ player, openPC, goOutside, openInventory }: { player: Player; dispatch: Dispatch; openPC: () => void; goOutside: () => void; openInventory: (tab?: 'wear' | 'food') => void }) {
+export function Room({ player, openPC, goOutside, openInventory, paused = false }: { player: Player; dispatch: Dispatch; openPC: () => void; goOutside: () => void; openInventory: (tab?: 'wear' | 'food') => void; paused?: boolean }) {
+  // while the PC, bag or exchange is open over the room, its keys belong to that overlay
+  const pausedRef = useRef(paused)
+  pausedRef.current = paused
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const frameRef = useRef<HTMLDivElement>(null)
   const tagRef = useRef<HTMLDivElement>(null)
@@ -191,7 +194,7 @@ export function Room({ player, openPC, goOutside, openInventory }: { player: Pla
 
     const keys = new Set<string>()
     const down = (e: KeyboardEvent) => {
-      if (typing(e)) return
+      if (typing(e) || pausedRef.current) return
       if (MOVE_CODES.includes(e.code) || e.code === 'Space') e.preventDefault()
       if (e.repeat) return
       keys.add(e.code)

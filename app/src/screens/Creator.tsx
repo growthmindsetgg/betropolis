@@ -34,12 +34,13 @@ function Cycler<T extends string>({ label, value, options, onChange, show = cap 
 // "New character" keeps your BPOL balance, unlocked trophies, feats and shift record here, so a restart
 // changes your look and trait but never wipes SOL-bought BPOL, mints a fresh 2,000 or pays trophies again
 export const CARRY_KEY = 'btp_carry_v1'
-export interface Carry { cash: number; achievements?: Record<string, number>; shift?: Partial<Shift> }
+export interface Carry { cash: number; achievements?: Record<string, number>; feats?: Record<string, number>; shift?: Partial<Shift> }
 export function carryFrom(p: Player): Carry {
   const sh = p.shift
   return {
     cash: Math.max(0, Math.floor(p.cash)),
     achievements: p.achievements,
+    feats: p.feats,
     // the streak resets, but today's shift stays worked and the best streak stays earned
     shift: sh && { lastDay: sh.lastDay, best: sh.best, shifts: sh.shifts, extra: sh.extra, extraDay: sh.extraDay, extraToday: sh.extraToday, freezeWeek: sh.freezeWeek, streak: 0 },
   }
@@ -97,6 +98,7 @@ export function Creator({ dispatch }: { dispatch: Dispatch }) {
         cooked: 0,
         shift: { ...NEW_SHIFT, ...carry?.shift },
         achievements: carry?.achievements ?? {},
+        feats: carry?.feats,
       },
     })
   }
