@@ -41,8 +41,8 @@ export function hillHeight(x: number, z: number) {
   const u = Math.hypot((x - HILL.x) / (HILL.rx - 3), (z - HILL.z) / (HILL.rz - 4))
   if (u < 1) {
     const k = 1 - u
-    h += Math.pow(k, 1.25) * 26 + 3.2 * Math.sin(x * 0.15 + 1) * Math.sin(z * 0.13) * k
-    h += 18 * Math.exp(-((x - 62) ** 2 + (z + 122) ** 2) / 70) // the rocky peak
+    h += Math.pow(k, 1.25) * 33 + 3.6 * Math.sin(x * 0.15 + 1) * Math.sin(z * 0.13) * k
+    h += 24 * Math.exp(-((x - 62) ** 2 + (z + 122) ** 2) / 80) // the rocky peak
     h += 7 * Math.exp(-((x - 30) ** 2 + (z + 118) ** 2) / 160)
   }
   const w = Math.hypot((x - WHILL.x) / (WHILL.rx - 3), (z - WHILL.z) / (WHILL.rz - 4))
@@ -97,10 +97,14 @@ export function terrainMesh() {
       const g = 0.5 + 0.5 * Math.sin(x * 0.31 + z * 0.17) * Math.cos(z * 0.23)
       c.copy(GRASS).lerp(GRASS2, g)
       if (hh < 1.4) c.lerp(SAND, (1.4 - hh) / 1.05)
-      const rock = clamp((slope - 0.42) * 4, 0, 1) + clamp((hh - 26) / 6, 0, 1)
+      const rock = clamp((slope - 0.45) * 4, 0, 1) + clamp((hh - 30) / 6, 0, 1)
       if (rock > 0) c.lerp(Math.sin(x * 0.7 + z) > 0 ? ROCK : ROCK2, clamp(rock, 0, 1))
     } else {
       c.copy(SAND)
+      // grassy patches on the inland side of the beach, next to the coastal road
+      const n = Math.sin(x * 0.09 + 1) * Math.sin(z * 0.11) + 0.5 * Math.sin(x * 0.23 + z * 0.19)
+      const grass = clamp((n - 0.2) * 2.5, 0, 1) * clamp((-d - 7) / 3, 0, 1)
+      if (grass > 0) c.lerp(GRASS, grass * 0.85)
       if (d > -4) c.lerp(WET, clamp((d + 4) / 4, 0, 1))
       c.offsetHSL(0, 0, 0.02 * Math.sin(x * 1.3 + z * 0.7))
     }

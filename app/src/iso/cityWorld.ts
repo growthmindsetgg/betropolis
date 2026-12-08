@@ -8,7 +8,7 @@ import * as THREE from 'three'
 import { RIVALS } from '../game/state'
 import type { AABB, CityWorld, Lot, ParkedCar, Place } from './cityTypes'
 import {
-  applyNight, facadeOf, FacadeKind, glowMat, glowsAtNight, hipRoof, lamps, palms, pbox, plainMat, rocks, roundTrees, signBoard, slab, Spot, wind,
+  applyNight, collapsePlain, facadeOf, FacadeKind, glowMat, glowsAtNight, hipRoof, lamps, palms, pbox, plainMat, rocks, roundTrees, signBoard, slab, Spot, wind,
 } from './cityKit'
 import { waterNormals } from './hdify'
 import { coast, groundHeight, hillHeight, isGround, isHill, ISLETS, seaMesh, terrainMesh } from './island'
@@ -645,7 +645,7 @@ export function buildCityWorld(centreUnlocked: boolean): CityWorld {
     tower(14, -44, 10, 10, 28, 'glassBlue', { set: 0.7, spire: true })
     tower(31, -45, 12, 9, 22, 'glassTeal', { crown: 0x17524c })
     tower(14, -31, 9, 7, 14, 'glassSky', { crown: ROOFS[2] })
-    tower(31, -32, 12, 8, 18, 'glassDark', { crown: GOLD, led: 0xffd98a })
+    tower(31, -32, 12, 8, 18, 'glassSky', { crown: GOLD, led: 0xffd98a })
     const t = tower(61, -42, 10, 14, 26, 'glassGold', { set: 0.65, crown: 0x6b4f12, led: 0xffd98a })
     roofSign('Betropolis', '#1d1b3a', '#ffd166', 61, t - 1.6, -37.6, 6.4, 1.6, 0) // front edge of the setback roof, clear of the crown block
     tower(78, -45, 12, 10, 20, 'glassBlue', { podium: true, crown: ROOFS[3] })
@@ -915,7 +915,7 @@ export function buildCityWorld(centreUnlocked: boolean): CityWorld {
         const px = x + (rr() - 0.5) * 3.4
         const pz = z + (rr() - 0.5) * 3.4
         const h = hillHeight(px, pz)
-        if (h < 1.2 || h > 21 || coast(px, pz) > -1) continue
+        if (h < 1.2 || h > 27 || coast(px, pz) > -1) continue
         const slope = Math.abs(hillHeight(px + 1, pz) - h) + Math.abs(hillHeight(px, pz + 1) - h)
         if (slope > 1.3 || rr() < 0.18) continue
         forest.push({ x: px, z: pz, y: groundHeight(px, pz) - 0.6, rot: rr() * 6, s: 0.9 + rr() * 0.7 })
@@ -951,7 +951,9 @@ export function buildCityWorld(centreUnlocked: boolean): CityWorld {
   }
 
   // ======================= bake everything static =======================
-  collapseBaked(bakeStatic(g))
+  const baked = bakeStatic(g)
+  collapseBaked(baked)
+  collapsePlain(baked)
   add(palms(palmSpots), roundTrees(treeSpots), lamps(lampSpots))
 
   // ======================= dynamic: sea, traffic, pedestrians, boats, fountain =======================

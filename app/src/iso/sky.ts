@@ -9,9 +9,11 @@ const H = 512
 
 function equirect(draw: (x: CanvasRenderingContext2D) => void) {
   const c = document.createElement('canvas')
-  c.width = W
-  c.height = H
-  draw(c.getContext('2d')!)
+  c.width = W * 2 // painted in 1024 x 512 units at twice the resolution, so stars stay pin-sharp on the dome
+  c.height = H * 2
+  const x = c.getContext('2d')!
+  x.scale(2, 2)
+  draw(x)
   const t = new THREE.CanvasTexture(c)
   t.mapping = THREE.EquirectangularReflectionMapping
   t.colorSpace = THREE.SRGBColorSpace
@@ -82,12 +84,12 @@ export function nightSky() {
     x.fillStyle = g
     x.fillRect(0, 0, W, H)
     const r = rand(5)
-    for (let i = 0; i < 900; i++) {
+    for (let i = 0; i < 1400; i++) {
       const sx = r() * W
       const sy = r() * H * 0.47
       const b = r()
       x.fillStyle = `rgba(255,255,${220 + Math.round(r() * 35)},${0.25 + b * 0.75 * (1 - sy / (H * 0.5))})`
-      x.fillRect(sx, sy, b > 0.94 ? 2 : 1, b > 0.94 ? 2 : 1)
+      x.fillRect(sx, sy, b > 0.94 ? 1 : 0.5, b > 0.94 ? 1 : 0.5)
     }
     const [mx, my] = at(MOON_DIR)
     const glow = x.createRadialGradient(mx, my, 0, mx, my, 120)
@@ -113,7 +115,7 @@ interface Preset {
 }
 const DAY: Preset = {
   sun: 2.9, sunC: new THREE.Color(0xfff1d6), hemi: 0.75, hemiS: new THREE.Color(0xdff3ff), hemiG: new THREE.Color(0x8a7a5a),
-  env: 0.55, fog: new THREE.Color(0xcfe9f5), fogNear: 150, fogFar: 620, exp: 0.82, bloomT: 1.0, bloomS: 0.28, bloomR: 0.4,
+  env: 0.72, fog: new THREE.Color(0xcfe9f5), fogNear: 150, fogFar: 620, exp: 0.82, bloomT: 1.0, bloomS: 0.28, bloomR: 0.4,
 }
 const NIGHT: Preset = {
   sun: 0.45, sunC: new THREE.Color(0x9fb4ff), hemi: 0.32, hemiS: new THREE.Color(0x4a5a9a), hemiG: new THREE.Color(0x1a1a2a),

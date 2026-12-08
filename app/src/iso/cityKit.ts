@@ -99,7 +99,7 @@ export function ground(kind: Ground) {
     const cs = S / 8
     for (let j = 0; j < 8; j++)
       for (let i = 0; i < 8; i++) {
-        x.fillStyle = (i + j) % 2 ? '#efe4cf' : '#d9c7a8'
+        x.fillStyle = (i + j) % 2 ? '#eee3cd' : '#e0d0b4'
         x.fillRect(i * cs + 1, j * cs + 1, cs - 2, cs - 2)
       }
     x.strokeStyle = 'rgba(160,120,80,0.35)'
@@ -162,11 +162,11 @@ export type FacadeKind =
 
 interface FSpec { style: 'curtain' | 'plaster' | 'store' | 'villa'; wall: string; glass: string; trim: string; accent?: string }
 const FSPECS: Record<FacadeKind, FSpec> = {
-  glassBlue: { style: 'curtain', wall: '#e9eef3', glass: '#2f78c4', trim: '#dfe6ee' },
+  glassBlue: { style: 'curtain', wall: '#e9eef3', glass: '#3f8ad6', trim: '#dfe6ee' },
   glassSky: { style: 'curtain', wall: '#f4f6f8', glass: '#5aa6e0', trim: '#e8edf2' },
   glassTeal: { style: 'curtain', wall: '#d9e6e4', glass: '#1f8f8a', trim: '#cfe0dd' },
-  glassDark: { style: 'curtain', wall: '#3a3f52', glass: '#24314f', trim: '#4a5068' },
-  glassGold: { style: 'curtain', wall: '#c9a14a', glass: '#7a6232', trim: '#d8b45c' },
+  glassDark: { style: 'curtain', wall: '#454b60', glass: '#2f4470', trim: '#566080' },
+  glassGold: { style: 'curtain', wall: '#d2ab55', glass: '#a88a4e', trim: '#e0bd66' },
   orange: { style: 'plaster', wall: '#f39a4a', glass: '#7fb9d6', trim: '#fff6e8', accent: '#2c8c8c' },
   teal: { style: 'plaster', wall: '#38b2a4', glass: '#9ad4e6', trim: '#f4fbf8', accent: '#f2b84b' },
   pink: { style: 'plaster', wall: '#f59bb3', glass: '#8cc9de', trim: '#fff4f6', accent: '#3a8fb7' },
@@ -243,9 +243,9 @@ export function facadeOf(kind: FacadeKind) {
         C.fill()
         C.fillStyle = s.trim // mullion splitting each bay
         C.fillRect(x + w / 2 - 1.5, y, 3, h)
-        O.fillStyle = rough(0.06, 0.55)
+        O.fillStyle = rough(0.1, 0.3)
         O.fillRect(x, y, w, h)
-        lit(x, y, w, h, 0.42)
+        lit(x, y, w, h, 0.32)
         // spandrel shadow line under the slab
         C.fillStyle = 'rgba(0,0,0,0.12)'
         C.fillRect(b * bw, y + h, bw, 3)
@@ -290,7 +290,7 @@ export function facadeOf(kind: FacadeKind) {
         C.fillRect(x - 8, y + h + 4, w + 16, 5)
         O.fillStyle = rough(0.12, 0.25)
         O.fillRect(x, y, w, h)
-        lit(x, y, w, h, 0.5)
+        lit(x, y, w, h, 0.38)
       }
     }
   } else if (s.style === 'store') {
@@ -351,45 +351,68 @@ export function facadeOf(kind: FacadeKind) {
     roughnessMap: ormT,
     metalnessMap: ormT,
   })
-  glowsAtNight(mat, s.style === 'store' ? 1.6 : 1.25)
+  glowsAtNight(mat, s.style === 'store' ? 1.1 : 0.62)
   f = { mat, wall: s.wall, mw: L.mw, mh: L.mh }
   facadeCache.set(kind, f)
   return f
 }
 
 // ---------- signs (smooth text, glowing at night) ----------
-const signCache = new Map<string, THREE.MeshStandardMaterial>()
-export function signMaterial(text: string, bg: string, fg = '#ffffff') {
+// Every sign is painted into one shared atlas, so all sign faces bake into a single draw call.
+const ATLAS = 2048
+const ROW = 128
+let atlas: { x: CanvasRenderingContext2D; tex: THREE.CanvasTexture; mat: THREE.MeshStandardMaterial; cx: number; cy: number } | null = null
+const signCache = new Map<string, [number, number, number, number]>()
+/** Paints a sign into the atlas (once per text and colours); returns its UV rectangle [u0, v0, u1, v1]. */
+export function signUV(text: string, bg: string, fg = '#ffffff') {
   const k = text + bg + fg
-  let m = signCache.get(k)
-  if (m) return m
+  const hit = signCache.get(k)
+  if (hit) return hit
+  if (!atlas) {
+    const { c, x } = canvas(ATLAS, ATLAS)
+    const t = tex(c, true, false)
+    const mat = new THREE.MeshStandardMaterial({ map: t, emissiveMap: t, emissive: 0xffffff, roughness: 0.5 })
+    glowsAtNight(mat, 0.9, 0.05)
+    atlas = { x, tex: t, mat, cx: 0, cy: 0 }
+  }
+  const A = atlas
   const W = Math.max(256, Math.min(1024, text.length * 56 + 96))
-  const H = 128
-  const { c, x } = canvas(W, H)
+  const H = ROW - 8
+  if (A.cx + W + 8 > ATLAS) (A.cx = 0), (A.cy += ROW)
+  const ox = A.cx + 4
+  const oy = A.cy + 4
+  A.cx += W + 8
+  const x = A.x
+  x.save()
+  x.translate(ox, oy)
   x.fillStyle = bg
-  x.fillRect(0, 0, W, H)
+  x.fillRect(-4, -4, W + 8, H + 8) // bleed the board colour into the padding (mip-maps)
   x.strokeStyle = 'rgba(255,255,255,0.35)'
   x.lineWidth = 6
   x.strokeRect(6, 6, W - 12, H - 12)
-  x.font = '64px Bungee, "Arial Black", sans-serif'
+  x.font = '60px Bungee, "Arial Black", sans-serif'
   x.textAlign = 'center'
   x.textBaseline = 'middle'
   x.fillStyle = 'rgba(0,0,0,0.3)'
   x.fillText(text.toUpperCase(), W / 2 + 3, H / 2 + 7, W - 40)
   x.fillStyle = fg
   x.fillText(text.toUpperCase(), W / 2, H / 2 + 3, W - 40)
-  const t = tex(c, true, false)
-  m = new THREE.MeshStandardMaterial({ map: t, emissiveMap: t, emissive: 0xffffff, roughness: 0.5 })
-  glowsAtNight(m, 0.9, 0.05)
-  signCache.set(k, m)
-  return m
+  x.restore()
+  A.tex.needsUpdate = true
+  const uv: [number, number, number, number] = [ox / ATLAS, 1 - (oy + H) / ATLAS, (ox + W) / ATLAS, 1 - oy / ATLAS]
+  signCache.set(k, uv)
+  return uv
 }
 
 /** Sign board facing +z, bottom at y: a plain edge box plus a face plane (so bakeStatic can merge both). */
 export function signBoard(text: string, bg: string, w: number, h: number, x = 0, y = 0, z = 0, fg = '#ffffff') {
   const g = new THREE.Group()
   const edge = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.16), plainMat(bg, 0.6))
-  const face = new THREE.Mesh(new THREE.PlaneGeometry(w * 0.985, h * 0.96), signMaterial(text, bg, fg))
+  const [u0, v0, u1, v1] = signUV(text, bg, fg)
+  const plane = new THREE.PlaneGeometry(w * 0.985, h * 0.96)
+  const uv = plane.attributes.uv as THREE.BufferAttribute
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, u0 + uv.getX(i) * (u1 - u0), v0 + uv.getY(i) * (v1 - v0))
+  const face = new THREE.Mesh(plane, atlas!.mat)
   face.position.z = 0.085
   g.add(edge, face)
   g.position.set(x, y + h / 2, z)
@@ -408,6 +431,7 @@ export function plainMat(color: THREE.ColorRepresentation, roughness = 0.7, meta
   return m
 }
 const glowCache = new Map<string, THREE.MeshStandardMaterial>()
+const glowInfo = new WeakMap<THREE.Material, { nightK: number; dayK: number }>()
 /** Emissive material (neon, bulbs, crown LEDs): `dayK` by day, `nightK` at night. */
 export function glowMat(color: THREE.ColorRepresentation, nightK = 3, dayK = 0.4) {
   const k = `${new THREE.Color(color).getHexString()}|${nightK}|${dayK}`
@@ -415,7 +439,24 @@ export function glowMat(color: THREE.ColorRepresentation, nightK = 3, dayK = 0.4
   if (!m) {
     m = new THREE.MeshStandardMaterial({ color, emissive: color, roughness: 0.4 })
     glowsAtNight(m, nightK, dayK)
+    glowInfo.set(m, { nightK, dayK })
     glowCache.set(k, m)
+  }
+  return m
+}
+const glowVC = new Map<string, THREE.MeshStandardMaterial>()
+/** One vertex-coloured emissive material per night/day strength pair (the colour comes from the vertices). */
+function glowVertexMat(nightK: number, dayK: number) {
+  const k = `${nightK}|${dayK}`
+  let m = glowVC.get(k)
+  if (!m) {
+    m = new THREE.MeshStandardMaterial({ vertexColors: true, emissive: 0xffffff, roughness: 0.4 })
+    m.onBeforeCompile = (sh) => {
+      sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= vColor.rgb;')
+    }
+    m.customProgramCacheKey = () => 'glow-vertex-colour'
+    glowsAtNight(m, nightK, dayK)
+    glowVC.set(k, m)
   }
   return m
 }
@@ -637,7 +678,7 @@ export function rocks(spots: Spot[]) {
   geo.computeVertexNormals()
   const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95, flatShading: true })
   const c = new THREE.Color()
-  return instanced(geo, m, spots, () => c.setHSL(0.08 + r() * 0.04, 0.12 + r() * 0.1, 0.42 + r() * 0.16).clone(), true, (o) => {
+  return instanced(geo, m, spots, () => c.setHSL(0.07 + r() * 0.04, 0.1 + r() * 0.08, 0.26 + r() * 0.12).clone(), true, (o) => {
     o.rotation.set((r() - 0.5) * 0.5, o.rotation.y, (r() - 0.5) * 0.5)
   })
 }
@@ -682,4 +723,42 @@ export function lamps(spots: Spot[]) {
   pools.renderOrder = 1
   g.add(pools)
   return g
+}
+
+/**
+ * After bakeStatic: fold every plain PBR bucket (no maps, opaque, not glowing) into one
+ * vertex-coloured mesh per roughness/metalness pair, so dozens of trim and prop colours cost
+ * a handful of draw calls.
+ */
+export function collapsePlain(baked: THREE.Object3D) {
+  const groups = new Map<string, { geos: THREE.BufferGeometry[]; rough: number; metal: number; glow?: { nightK: number; dayK: number } }>()
+  const drop: THREE.Object3D[] = []
+  for (const o of baked.children) {
+    const m = o as THREE.Mesh
+    if (!m.isMesh || Array.isArray(m.material)) continue
+    const sm = m.material as THREE.MeshStandardMaterial
+    const glow = glowInfo.get(sm)
+    if (!sm.isMeshStandardMaterial || sm.map || sm.emissiveMap || sm.transparent || sm.vertexColors || (!glow && sm.emissive.getHex() !== 0)) continue
+    const k = glow ? `glow|${glow.nightK}|${glow.dayK}` : `${sm.roughness.toFixed(2)}|${sm.metalness.toFixed(2)}`
+    const e = groups.get(k) ?? { geos: [], rough: sm.roughness, metal: sm.metalness, glow }
+    const geo = m.geometry
+    const n = geo.attributes.position.count
+    const a = new Float32Array(n * 3)
+    for (let i = 0; i < n; i++) a.set([sm.color.r, sm.color.g, sm.color.b], i * 3)
+    geo.setAttribute('color', new THREE.BufferAttribute(a, 3))
+    e.geos.push(geo)
+    groups.set(k, e)
+    drop.push(m)
+  }
+  drop.forEach((o) => baked.remove(o))
+  groups.forEach((e) => {
+    const merged = mergeGeometries(e.geos, false)
+    if (!merged) return
+    const mat = e.glow ? glowVertexMat(e.glow.nightK, e.glow.dayK) : new THREE.MeshStandardMaterial({ vertexColors: true, roughness: e.rough, metalness: e.metal })
+    const mesh = new THREE.Mesh(merged, mat)
+    mesh.castShadow = !e.glow
+    mesh.receiveShadow = true
+    baked.add(mesh)
+    e.geos.forEach((g) => g.dispose())
+  })
 }
