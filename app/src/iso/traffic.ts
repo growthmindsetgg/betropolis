@@ -5,7 +5,7 @@
 // caller through sim.shout), so the sim can be stepped outside the browser.
 import type * as THREE from 'three'
 import type { AABB, CitySim, OBB, Solid } from './cityTypes'
-import { boxCircles, circleBox, circleCircle, Grid, local, WallGrid } from './collide'
+import { boxBox, boxCircles, circleBox, circleCircle, Grid, local, WallGrid } from './collide'
 
 // ---------- paths ----------
 export interface Path { x: number[]; z: number[]; cum: number[]; len: number }
@@ -230,7 +230,18 @@ export class Traffic {
         sim.shout(c.box.x, 2.6, c.box.z, 'BEEP!')
       }
 
+      const s0 = c.s
+      const seg0 = c.seg
       const p = along(c, c.v * dt)
+      // never drive into the player's car or a parked car (if one cut in too close to brake for)
+      const nb: OBB = { x: p.x, z: p.z, rot: c.box.rot, hw: c.box.hw, hl: c.box.hl }
+      const into = (o: OBB) => Math.abs(o.x - p.x) < 7 && Math.abs(o.z - p.z) < 7 && boxBox(nb, o) && Math.hypot(o.x - p.x, o.z - p.z) < Math.hypot(o.x - c.box.x, o.z - c.box.z)
+      if ((pl.car && into(pl.car)) || sim.parked.some(into)) {
+        c.s = s0
+        c.seg = seg0
+        c.v = 0
+        continue
+      }
       c.obj.position.x = c.box.x = p.x
       c.obj.position.z = c.box.z = p.z
       turn(c.obj, Math.atan2(p.dx, p.dz), dt * 9)
