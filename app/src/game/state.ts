@@ -34,6 +34,7 @@ export interface Player {
   cooked?: number // recipes cooked at home
   shift?: Shift
   achievements?: Record<string, number> // id -> unlocked at (ms)
+  fainted?: { at: number; fee: number } // set when hunger hit 0; the clinic screen shows it once
 }
 
 export interface Shift {
@@ -175,12 +176,24 @@ export function rewardFor(p: Player, base: number) {
 export function maxChallengeSol(p: Player) {
   return p.trait === 'gambler' ? 5 : 1
 }
+// items count at what you could sell them for, so shopping never climbs the leaderboard by itself
+export const RESALE = 0.5
+export type ItemKind = 'outfit' | 'hat' | 'car'
+export function basePrice(kind: ItemKind, id: string) {
+  const list: { id: string; price: number }[] = kind === 'outfit' ? OUTFITS : kind === 'hat' ? HATS : CARS
+  return list.find((x) => x.id === id)?.price ?? 0
+}
+export const resaleValue = (kind: ItemKind, id: string) => Math.floor(basePrice(kind, id) * RESALE)
 export function itemValue(p: Player) {
-  const o = p.outfits.reduce((s, id) => s + (OUTFITS.find((x) => x.id === id)?.price ?? 0), 0)
-  const h = p.hats.reduce((s, id) => s + (HATS.find((x) => x.id === id)?.price ?? 0), 0)
-  const c = CARS.find((x) => x.id === p.car)?.price ?? 0
+  const o = p.outfits.reduce((s, id) => s + resaleValue('outfit', id), 0)
+  const h = p.hats.reduce((s, id) => s + resaleValue('hat', id), 0)
+  const c = p.car ? resaleValue('car', p.car) : 0
   return o + h + c
 }
+
+// ---------- fainting ----------
+export const CLINIC_FEE = 100 // at most this much BPOL, never more than you have
+export const WAKE_HUNGER = 35
 
 // ---------- store ----------
 type Action =
@@ -196,6 +209,8 @@ type Action =
   | { type: 'shift'; extra: boolean; pay: number; now: number }
   | { type: 'unlock'; id: string; reward: number; now: number }
   | { type: 'reset' }
+  | { type: 'sell'; kind: ItemKind; id: string }
+  | { type: 'woke' }
 
 const KEY = 'btp_player_v1'
 
@@ -220,6 +235,11 @@ function reducer(s: Player | null, a: Action): Player | null {
       const drop = (away / 600_000) * 2
       const online = away < 120_000
       const hunger = online ? Math.max(0, p.hunger! - drop) : Math.max(Math.min(p.hunger!, OFFLINE_FLOOR), p.hunger! - drop)
+      if (hunger <= 0) {
+        // fainted: wake up at the clinic, pay the bill (capped), with a little food in you
+        const fee = Math.min(CLINIC_FEE, Math.max(0, Math.floor(s.cash)))
+        return { ...s, cash: s.cash - fee, hunger: WAKE_HUNGER, hungerAt: a.now, fainted: { at: a.now, fee } }
+      }
       return { ...s, hunger, hungerAt: a.now }
     }
     case 'buyFood': {
@@ -276,6 +296,23 @@ function reducer(s: Player | null, a: Action): Player | null {
       const food = { ...(s.food ?? {}), burger: (s.food?.burger ?? 0) + 1 }
       return { ...s, cash: s.cash + a.pay, shift: sh, food }
     }
+    case 'sell': {
+      if (!s) return s
+      const value = resaleValue(a.kind, a.id)
+      if (a.kind === 'outfit') {
+        // never your last outfit or the one you're wearing; starter clothes are free and can't be sold
+        if (!s.outfits.includes(a.id) || s.look.outfit === a.id || basePrice('outfit', a.id) === 0) return s
+        return { ...s, cash: s.cash + value, outfits: s.outfits.filter((x) => x !== a.id) }
+      }
+      if (a.kind === 'hat') {
+        if (!s.hats.includes(a.id as HatId)) return s
+        return { ...s, cash: s.cash + value, hats: s.hats.filter((x) => x !== a.id), look: s.look.hat === a.id ? { ...s.look, hat: 'none' } : s.look }
+      }
+      if (s.car !== a.id) return s
+      return { ...s, cash: s.cash + value, car: null }
+    }
+    case 'woke':
+      return s && { ...s, fainted: undefined }
     case 'unlock':
       if (!s || s.achievements?.[a.id]) return s
       return { ...s, cash: s.cash + a.reward, achievements: { ...s.achievements, [a.id]: a.now } }
@@ -330,12 +367,58 @@ export const isFed = (p: Player, now = Date.now()) => (p.fedUntil ?? 0) > now
 export const isFoggy = (p: Player) => (p.hunger ?? 80) < HUNGRY
 
 // ---------- rivals (NPC players until real multiplayer in Phase 2) ----------
+// Each rival starts from a fixed profile and keeps playing: every 4 hours they place a few bets sized to
+// their wealth, winning at about their skill. The walk is seeded by name and time slot, so every player
+// sees the same rivals at the same moment, and it moves on while you're away.
 export interface Rival { name: string; wealth: number; accuracy: number; streak: number; look: Look }
-export const RIVALS: Rival[] = [
+const RIVAL_BASE: Rival[] = [
   { name: 'Coral Kai', wealth: 14200, accuracy: 0.71, streak: 6, look: { skin: SKINS[2], hair: 'curly', hairColor: HAIR_COLORS[0], face: 'shades', outfit: 'gold', hat: 'none' } },
   { name: 'Marlo Vex', wealth: 9800, accuracy: 0.64, streak: 3, look: { skin: SKINS[0], hair: 'short', hairColor: HAIR_COLORS[3], face: 'grin', outfit: 'suit', hat: 'cap' } },
   { name: 'Juno Reef', wealth: 6100, accuracy: 0.58, streak: 2, look: { skin: SKINS[4], hair: 'bun', hairColor: HAIR_COLORS[5], face: 'smile', outfit: 'floral', hat: 'none' } },
   { name: 'Tide Okafor', wealth: 4300, accuracy: 0.52, streak: 1, look: { skin: SKINS[5], hair: 'buzz', hairColor: HAIR_COLORS[0], face: 'calm', outfit: 'wetsuit', hat: 'bucket' } },
   { name: 'Pip Salazar', wealth: 2600, accuracy: 0.47, streak: 0, look: { skin: SKINS[1], hair: 'long', hairColor: HAIR_COLORS[1], face: 'smile', outfit: 'hoodie', hat: 'beanie' } },
 ]
+/** Static profiles (names and looks never change). Use rivalsNow() for live wealth, accuracy and streaks. */
+export const RIVALS = RIVAL_BASE
+const SLOT_MS = 4 * 3_600_000
+const START_SLOT = Math.floor(Date.UTC(2026, 11, 1) / SLOT_MS)
+function rng(seed: number) {
+  return () => {
+    seed = (seed + 0x6d2b79f5) | 0
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed)
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+}
+const hash = (str: string) => [...str].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619), 2166136261)
+export function rivalsNow(now = Date.now()): Rival[] {
+  const last = Math.min(Math.floor(now / SLOT_MS), START_SLOT + 6 * 400) // capped walk length
+  return RIVAL_BASE.map((r) => {
+    let wealth = r.wealth
+    let streak = r.streak
+    let bets = 40
+    let won = Math.round(r.accuracy * 40)
+    const h = hash(r.name)
+    for (let slot = START_SLOT; slot < last; slot++) {
+      const rand = rng(h ^ slot)
+      const n = Math.floor(rand() * 3) // 0..2 bets this slot
+      for (let k = 0; k < n; k++) {
+        const stake = Math.max(20, wealth * (0.03 + rand() * 0.05))
+        const odds = 0.35 + rand() * 0.3 // crowd price of the side they back
+        bets++
+        if (rand() < r.accuracy * 0.9 + 0.05) {
+          wealth += stake * (1 / odds - 1) * 0.55 // fees and slippage keep the curve sane
+          won++
+          streak++
+        } else {
+          wealth -= stake
+          streak = 0
+        }
+      }
+      wealth += (r.wealth * 1.5 - wealth) * 0.01 // pull toward their usual range so nobody runs away forever
+      wealth = Math.max(300, wealth) // a broke rival takes shifts
+    }
+    return { ...r, wealth: Math.round(wealth), accuracy: won / bets, streak }
+  })
+}
 export const CENTRE_RANK = 3 // top N unlock the city centre

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Avatar, CarSprite, HatIcon } from '../game/Avatar'
 import {
-  ACHIEVEMENTS, CARS, Dispatch, FOODS, FoodId, HATS, HUNGRY, isFed, OUTFITS, Player, RECIPES, TRAITS, withDefaults,
+  ACHIEVEMENTS, CARS, Dispatch, FOODS, FoodId, HATS, HUNGRY, isFed, ItemKind, OUTFITS, Player, RECIPES, resaleValue, TRAITS, withDefaults,
 } from '../game/state'
 
 export type BagTab = 'wear' | 'food' | 'rides' | 'trophies'
@@ -22,6 +22,18 @@ export function Inventory({ player: raw, dispatch, atHome, tab: start = 'wear', 
     return () => clearTimeout(id)
   }, [toast])
 
+  const sell = (kind: ItemKind, id: string, name: string) => {
+    const v = resaleValue(kind, id)
+    if (!confirm(`Sell ${name} for ${v.toLocaleString()} BPOL? Items resell at half the shop price.`)) return
+    dispatch({ type: 'sell', kind, id })
+    setToast(`Sold ${name} for ${v.toLocaleString()} BPOL.`)
+  }
+  const sellable = [
+    ...player.outfits
+      .filter((id) => id !== player.look.outfit && (OUTFITS.find((o) => o.id === id)?.price ?? 0) > 0)
+      .map((id) => ({ kind: 'outfit' as ItemKind, id, name: OUTFITS.find((o) => o.id === id)!.name })),
+    ...player.hats.map((id) => ({ kind: 'hat' as ItemKind, id, name: HATS.find((h) => h.id === id)!.name })),
+  ]
   const wear = (patch: Partial<Player['look']>) => dispatch({ type: 'patch', patch: { look: { ...player.look, ...patch } } })
   const food = Object.entries(player.food!).filter(([, n]) => n > 0) as [FoodId, number][]
   const hunger = Math.round(player.hunger!)
@@ -97,6 +109,16 @@ export function Inventory({ player: raw, dispatch, atHome, tab: start = 'wear', 
                 )
               })}
               <p className="meta wide">More clothes at Threads, on the shopping street.</p>
+              {sellable.length > 0 && (
+                <div className="sell-list wide">
+                  <strong>Sell</strong> <span className="meta">(half the shop price; take off an outfit to sell it)</span>
+                  {sellable.map((it) => (
+                    <button key={it.kind + it.id} className="btn small ghost" onClick={() => sell(it.kind, it.id, it.name)}>
+                      {it.name} · {resaleValue(it.kind, it.id).toLocaleString()} BPOL
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
           )}
 
@@ -164,6 +186,9 @@ export function Inventory({ player: raw, dispatch, atHome, tab: start = 'wear', 
                   <CarSprite carId={player.car} width={150} />
                   <strong>{CARS.find((c) => c.id === player.car)?.name}</strong>
                   <span>Parked by your home. Press F next to it.</span>
+                  <button className="btn small ghost" onClick={() => sell('car', player.car!, CARS.find((c) => c.id === player.car)?.name ?? 'your car')}>
+                    Sell for {resaleValue('car', player.car).toLocaleString()} BPOL
+                  </button>
                 </div>
               ) : (
                 <p className="meta wide">No ride yet. Island Motors sells cars from 800 BPOL.</p>

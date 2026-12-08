@@ -1,7 +1,7 @@
 // The BPOL exchange: swap devnet SOL for city currency. Loaded lazily (pulls in web3.js).
 import { Connection, LAMPORTS_PER_SOL, PublicKey, SystemProgram, Transaction } from '@solana/web3.js'
 import { useEffect, useState } from 'react'
-import { BPOL_PER_SOL, bpolFor, fmtBpol, MIN_SOL, PACKS, TREASURY } from '../game/bpol'
+import { BPOL_PER_SOL, bpolFor, fmtBpol, MIN_SOL, PACKS, PENDING_KEY, TREASURY } from '../game/bpol'
 import type { InjectedWallet } from '../chain/wallet'
 import { Dispatch, Player } from '../game/state'
 
@@ -15,6 +15,51 @@ function seen(): string[] {
   } catch {
     return []
   }
+}
+
+type Pending = { sig: string; lamports: number; at: number }
+function pending(): Pending[] {
+  try {
+    return JSON.parse(localStorage.getItem(PENDING_KEY) || '[]')
+  } catch {
+    return []
+  }
+}
+function savePending(list: Pending[]) {
+  try {
+    if (list.length) localStorage.setItem(PENDING_KEY, JSON.stringify(list.slice(-50)))
+    else localStorage.removeItem(PENDING_KEY)
+  } catch {
+    /* storage blocked */
+  }
+}
+/** Credit a confirmed payment exactly once. Returns the BPOL credited (0 if it was already counted). */
+function credit(sig: string, lamports: number, dispatch: Dispatch): number {
+  savePending(pending().filter((p) => p.sig !== sig))
+  const paid = seen()
+  if (paid.includes(sig)) return 0
+  const bpol = bpolFor(lamports / LAMPORTS_PER_SOL)
+  dispatch({ type: 'cash', delta: bpol })
+  try {
+    localStorage.setItem(SEEN_KEY, JSON.stringify([...paid, sig].slice(-200)))
+  } catch {
+    /* storage blocked */
+  }
+  return bpol
+}
+
+/** Recheck payments that timed out: credit the ones that landed, drop the ones that failed or expired. */
+export async function checkPending(dispatch: Dispatch) {
+  const list = pending()
+  if (!list.length) return
+  const { value } = await conn.getSignatureStatuses(list.map((p) => p.sig), { searchTransactionHistory: true })
+  let keep = pending()
+  list.forEach((p, i) => {
+    const st = value[i]
+    if (st && !st.err && (st.confirmationStatus === 'confirmed' || st.confirmationStatus === 'finalized')) credit(p.sig, p.lamports, dispatch)
+    else if (st?.err || (!st && Date.now() - p.at > 15 * 60_000)) keep = keep.filter((x) => x.sig !== p.sig) // failed, or never landed
+  })
+  savePending(keep.filter((x) => pending().some((y) => y.sig === x.sig)))
 }
 
 export default function Exchange({ player, dispatch, wallet, onConnect, onClose }: { player: Player; dispatch: Dispatch; wallet: InjectedWallet | null; onConnect: () => void; onClose: () => void }) {
@@ -34,6 +79,7 @@ export default function Exchange({ player, dispatch, wallet, onConnect, onClose 
     if (!TREASURY) return setMsg({ text: 'The city treasury address is not set yet (VITE_BPOL_TREASURY).', bad: true })
     setBusy(true)
     setMsg(null)
+    let sent: string | null = null
     try {
       const lamports = Math.round(amount * LAMPORTS_PER_SOL)
       const tx = new Transaction().add(SystemProgram.transfer({ fromPubkey: wallet.publicKey, toPubkey: new PublicKey(TREASURY), lamports }))
@@ -42,20 +88,21 @@ export default function Exchange({ player, dispatch, wallet, onConnect, onClose 
       tx.recentBlockhash = blockhash
       const signed = await wallet.signTransaction(tx)
       const sig = await conn.sendRawTransaction(signed.serialize())
+      // remember it before waiting: if confirmation times out, the next game load checks it again
+      savePending([...pending(), { sig, lamports, at: Date.now() }])
+      sent = sig
       const res = await conn.confirmTransaction({ signature: sig, blockhash, lastValidBlockHeight }, 'confirmed')
-      if (res.value.err) throw new Error('The payment failed on chain.')
-      const paid = seen()
-      if (!paid.includes(sig)) {
-        const credit = bpolFor(lamports / LAMPORTS_PER_SOL)
-        dispatch({ type: 'cash', delta: credit })
-        try {
-          localStorage.setItem(SEEN_KEY, JSON.stringify([...paid, sig].slice(-200)))
-        } catch {
-          /* storage blocked */
-        }
-        setMsg({ text: `Paid ${amount} SOL. ${fmtBpol(credit)} added to your wallet.`, link: `https://solscan.io/tx/${sig}?cluster=devnet` })
+      if (res.value.err) {
+        savePending(pending().filter((p) => p.sig !== sig))
+        throw new Error('The payment failed on chain.')
       }
+      const got = credit(sig, lamports, dispatch)
+      if (got) setMsg({ text: `Paid ${amount} SOL. ${fmtBpol(got)} added to your wallet.`, link: `https://solscan.io/tx/${sig}?cluster=devnet` })
     } catch (e) {
+      if (sent && pending().some((p) => p.sig === sent)) {
+        setMsg({ text: 'Your payment was sent but is not confirmed yet. We will check it again the next time you open the game and add your BPOL if it went through.', link: `https://solscan.io/tx/${sent}?cluster=devnet` })
+        return
+      }
       const m = (e as Error).message || String(e)
       setMsg({ text: /reject/i.test(m) ? 'You cancelled in your wallet.' : /insufficient|0x1\b/i.test(m) ? 'Not enough devnet SOL.' : m.slice(0, 180), bad: true })
     } finally {

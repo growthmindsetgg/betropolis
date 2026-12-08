@@ -445,3 +445,8 @@ legend { font-weight: 800; font-size: 0.9rem; margin-bottom: 0.15rem; }
 /* practice mode in the City markets tab */
 .linkish { background: none; border: 0; padding: 0; color: #8fd3ff; text-decoration: underline; font-weight: 800; cursor: pointer; }
 .practice-badge { margin-left: 0.5rem; background: #ffd166; color: var(--ink); border-radius: 6px; padding: 0 6px; font-size: 0.75rem; font-weight: 800; text-transform: uppercase; }
+
+/* bag: sell list, clinic */
+.sell-list { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; margin-top: 0.4rem; }
+.pc-monitor.clinic { max-width: 440px; text-align: center; padding: 1.4rem; }
+.pc-monitor.clinic h2 { margin: 0 0 0.6rem; }

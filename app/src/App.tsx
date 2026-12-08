@@ -4,7 +4,9 @@ import { resetSim, SimClient } from './chain/sim'
 import type { ChainClient } from './chain/types'
 import { connectWallet, InjectedWallet } from './chain/wallet'
 import { Avatar } from './game/Avatar'
-import { ACHIEVEMENTS, CENTRE_RANK, HUNGRY, isFed, itemValue, Player, RIVALS, TRAITS, usePlayer } from './game/state'
+import { ACHIEVEMENTS, CENTRE_RANK, HUNGRY, isFed, itemValue, Player, rivalsNow, TRAITS, usePlayer } from './game/state'
+import { CARRY_KEY, carryFrom } from './screens/Creator'
+import { PENDING_KEY } from './game/bpol'
 import { typing } from './game/input'
 import { BagTab, Inventory } from './screens/Inventory'
 import { CornerMart, WagieBurger } from './screens/Food'
@@ -26,7 +28,7 @@ function rowsFor(p: Player): Row[] {
     streak: p.stats.bestStreak,
     you: true,
   }
-  return [you, ...RIVALS.map((r) => ({ name: r.name, wealth: r.wealth, accuracy: r.accuracy, streak: r.streak }))]
+  return [you, ...rivalsNow().map((r) => ({ name: r.name, wealth: r.wealth, accuracy: r.accuracy, streak: r.streak }))]
 }
 
 export default function App() {
@@ -39,8 +41,14 @@ export default function App() {
   const [bag, setBag] = useState<BagTab | null>(null)
   const [banner, setBanner] = useState<{ name: string; reward: number; k: number } | null>(null)
 
-  // hunger ticks while you play (and catches up gently when you come back)
   const alive = !!player
+  // a BPOL purchase that timed out last time: check it again on chain and credit it if it landed
+  useEffect(() => {
+    if (!alive || !localStorage.getItem(PENDING_KEY)?.includes('sig')) return
+    import('./screens/Exchange').then((m) => m.checkPending(dispatch)).catch(() => {})
+  }, [alive, dispatch])
+
+  // hunger ticks while you play (and catches up gently when you come back)
   useEffect(() => {
     if (!alive) return
     const tick = () => dispatch({ type: 'tick', now: Date.now() })
@@ -135,7 +143,17 @@ export default function App() {
         <button
           className="btn small ghost"
           onClick={() => {
-            if (confirm('Start over with a new character? Your progress on this device will be erased.')) {
+            const bal = Math.floor(player.cash).toLocaleString()
+            if (
+              confirm(
+                `Start over with a new character?
+
+Your look, trait, clothes, car, food and stats on this device will be erased.
+
+Your ${bal} BPOL (including any you bought with SOL) carries over to the new character, and so do your trophies and today's shift. You do not get another starting 2,000 BPOL or trophy rewards again.`,
+              )
+            ) {
+              localStorage.setItem(CARRY_KEY, JSON.stringify(carryFrom(player)))
               resetSim()
               dispatch({ type: 'reset' })
               setScreen('room')
@@ -168,6 +186,27 @@ export default function App() {
         <Suspense fallback={null}>
           <Exchange player={player} dispatch={dispatch} wallet={wallet?.provider ?? null} onConnect={connect} onClose={() => setExchange(false)} />
         </Suspense>
+      )}
+      {player.fainted && (
+        <div className="pc-overlay" role="alertdialog" aria-label="You fainted">
+          <div className="pc-monitor clinic">
+            <h2>🏥 You fainted</h2>
+            <p>You ran out of food and passed out on the street. You woke up at the island clinic.</p>
+            <p>
+              Clinic bill: <strong>{player.fainted.fee.toLocaleString()} BPOL</strong> (never more than 100). They gave you a snack, but eat a proper meal soon.
+            </p>
+            <button
+              className="btn primary"
+              autoFocus
+              onClick={() => {
+                dispatch({ type: 'woke' })
+                setScreen('room')
+              }}
+            >
+              Walk home
+            </button>
+          </div>
+        </div>
       )}
       {bag && <Inventory player={player} dispatch={dispatch} atHome={screen === 'room'} tab={bag} onClose={() => setBag(null)} />}
       {banner && (
