@@ -29,6 +29,11 @@ export function Room({ player, openPC, goOutside, openInventory, paused = false 
   // while the PC, bag or exchange is open over the room, its keys belong to that overlay
   const pausedRef = useRef(paused)
   pausedRef.current = paused
+  const viewRef = useRef<IsoView | null>(null)
+  // freeze the 3D room while something covers it (stops the GPU smearing the overlay, and saves battery)
+  useEffect(() => {
+    if (viewRef.current) viewRef.current.paused = paused
+  }, [paused])
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const frameRef = useRef<HTMLDivElement>(null)
   const tagRef = useRef<HTMLDivElement>(null)
@@ -63,6 +68,8 @@ export function Room({ player, openPC, goOutside, openInventory, paused = false 
     if (!built) return
     const h = built
     const v = new IsoView(canvasRef.current!, { hd: true, perspective: 38, background: h.background, shadowSize: 11 })
+    viewRef.current = v
+    v.paused = pausedRef.current
     v.hemi.intensity = h.lighting.hemi
     v.sun.intensity = h.lighting.sun
     if (h.lighting.sunColor !== undefined) v.sun.color.set(h.lighting.sunColor)

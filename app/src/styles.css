@@ -765,3 +765,209 @@ body { overflow: hidden; background: #0b1430; }
 @media (prefers-reduced-motion: reduce) {
   .coin, .meter-btn.fog, .coins strong.pop, .coins em { animation: none; }
 }
+
+/* ================= Game panels: shops, the bag, BetOS and the exchange ================= */
+/* Same family as the HUD: thick ink outline, a dark lip under everything you can press, a navy title ribbon. */
+.app.game {
+  --cream-1: #fffaf0; --cream-2: #f4e4bf; --night-1: #2b2463; --night-2: #17133a;
+  --lip-ink: 0 5px 0 var(--ink); --panel-shadow: inset 0 3px 0 rgba(255, 255, 255, 0.85), 0 8px 0 var(--ink), 0 28px 70px rgba(0, 0, 0, 0.5);
+}
+
+/* ---- shop / place panels ---- */
+.app.game .place-layer .place {
+  background: linear-gradient(180deg, var(--cream-1), var(--cream-2)); border: 3px solid var(--ink); border-radius: 26px;
+  box-shadow: var(--panel-shadow); padding: 0 1.2rem 1.2rem; overflow: hidden;
+}
+.app.game .place-head {
+  margin: 0 -1.2rem 1rem; padding: 0.75rem 1rem 0.75rem 1.3rem; border-bottom: 3px solid var(--ink);
+  background: linear-gradient(180deg, #463f86 0%, var(--night-1) 55%, var(--night-2) 100%); box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.18);
+}
+.app.game .place-head h2 { margin: 0; color: var(--sun); font-size: 1.45rem; text-shadow: 0 3px 0 var(--ink), 0 0 18px rgba(255, 209, 102, 0.25); }
+.app.game .place-head .btn { padding: 0.35rem 0.85rem; }
+.app.game .place .panel, .app.game .place .mirror {
+  background: linear-gradient(180deg, #fff, #f7f5ff); border: 3px solid var(--ink); border-radius: 20px; box-shadow: inset 0 2px 0 #fff, var(--lip-ink);
+}
+.app.game .place .mirror { background: linear-gradient(180deg, #d9f3ff, #b9e3f7); border-radius: 50% 50% 20px 20px; }
+.app.game .place .item.panel { transition: transform 90ms ease, box-shadow 90ms ease; }
+.app.game .place .item.panel:hover { transform: translateY(-3px); box-shadow: inset 0 2px 0 #fff, 0 8px 0 var(--ink), 0 14px 24px rgba(0, 0, 0, 0.18); }
+.app.game .place h3 { color: var(--ink); }
+.app.game .place .meta { color: #5d5677; }
+
+/* toasts become little game banners */
+.app.game .toast {
+  background: linear-gradient(180deg, var(--gold-1), var(--gold-2)); border: 2px solid var(--ink); border-radius: 14px; color: var(--ink);
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.7), 0 4px 0 var(--ink); animation: toast-in 0.25s cubic-bezier(.2, 1.4, .4, 1) both;
+}
+.app.game .toast.bad { background: linear-gradient(180deg, #ffd0c8, #ff9d8e); }
+@keyframes toast-in { from { transform: translateY(-8px) scale(0.96); opacity: 0; } }
+
+/* inputs */
+.app.game .field input, .app.game .field select, .app.game .bet-row input, .app.game .place input, .app.game .place select {
+  border: 2px solid var(--ink); border-radius: 12px; background: #fff; padding: 0.45rem 0.65rem; box-shadow: inset 0 3px 0 rgba(29, 27, 58, 0.08);
+}
+
+/* shop tiles (food, mart, bag) */
+.app.game .slot {
+  background: linear-gradient(180deg, #ffffff, #f1eefc); border: 3px solid var(--ink); border-radius: 18px;
+  box-shadow: inset 0 2px 0 #fff, 0 4px 0 var(--ink); transition: transform 90ms ease, box-shadow 90ms ease;
+}
+.app.game .slot:hover { transform: translateY(-2px); box-shadow: inset 0 2px 0 #fff, 0 6px 0 var(--ink), 0 12px 20px rgba(0, 0, 0, 0.15); }
+.app.game button.slot:active { transform: translateY(3px); box-shadow: inset 0 2px 0 #fff, 0 1px 0 var(--ink); }
+.app.game .slot.on { background: linear-gradient(180deg, #fff6d2, #ffe58a); box-shadow: inset 0 0 0 3px #fff, 0 4px 0 var(--ink), 0 0 0 3px var(--gold-2); }
+.app.game .slot.featured { background: linear-gradient(180deg, #f0fff2, #c9f2d2); }
+.app.game .slot-count { background: linear-gradient(180deg, #ff8a72, #e8483a); border: 2px solid var(--ink); border-radius: 999px; font-weight: 800; padding: 0 7px; top: -9px; right: -7px; }
+.app.game .slot .price {
+  background: linear-gradient(180deg, var(--gold-1), var(--gold-2)); border: 2px solid var(--ink); border-radius: 999px; padding: 0 8px; font-weight: 800;
+  box-shadow: 0 2px 0 var(--ink);
+}
+.app.game .station { border-radius: 18px; background: linear-gradient(180deg, #fff, #f1eefc); box-shadow: inset 0 2px 0 #fff, 0 4px 0 var(--ink); transition: transform 70ms; }
+.app.game .station:hover { transform: translateY(-2px); }
+.app.game .station:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--ink); }
+
+/* leaderboard */
+.app.game .board { border-radius: 18px; }
+.app.game .board th { background: linear-gradient(180deg, #463f86, var(--night-2)); font-family: Bungee, sans-serif; font-weight: 400; letter-spacing: 0.03em; }
+.app.game .board tr.you td { background: linear-gradient(180deg, var(--gold-1), var(--sun)); }
+
+/* segmented tabs (arena, bag) */
+.app.game .arena-tabs, .app.game .bag-tabs { gap: 6px; }
+.app.game .arena-tabs button, .app.game .bag-tabs button {
+  border: 2px solid var(--ink); border-radius: 12px; background: linear-gradient(180deg, #fff, #ecebf6); color: var(--ink); font-weight: 800;
+  padding: 0.4rem 0.85rem; box-shadow: inset 0 2px 0 #fff, 0 4px 0 var(--ink); transition: transform 70ms, box-shadow 70ms; cursor: pointer;
+}
+.app.game .arena-tabs button:hover, .app.game .bag-tabs button:hover { transform: translateY(-1px); }
+.app.game .arena-tabs button:active, .app.game .bag-tabs button:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--ink); }
+.app.game .arena-tabs button.on, .app.game .bag-tabs button.on {
+  background: linear-gradient(180deg, #c18bff, #9945ff 55%, #6e2de0); color: #fff; text-shadow: 0 2px 0 rgba(40, 10, 90, 0.5);
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.35), 0 4px 0 var(--ink);
+}
+.app.game .bag-tabs button em { background: rgba(29, 27, 58, 0.85); border-radius: 999px; padding: 0 6px; }
+.app.game .bag-tabs button.on em { background: #fff; color: #6e2de0; }
+.app.game .arena-result { border-radius: 14px; box-shadow: 0 4px 0 var(--ink); }
+.app.game .stage-idle { border-radius: 18px; }
+.app.game .arena-3d { border-radius: 18px; box-shadow: 0 5px 0 var(--ink); }
+
+/* ---- the bag ---- */
+.app.game .bag-overlay { background: radial-gradient(circle at 50% 40%, rgba(20, 16, 60, 0.45), rgba(6, 5, 20, 0.8)); backdrop-filter: none; }
+.app.game .bag {
+  border: 3px solid var(--ink); border-radius: 28px; box-shadow: var(--panel-shadow); background: linear-gradient(180deg, var(--cream-1), var(--cream-2));
+  animation: place-in 0.25s cubic-bezier(.2, .9, .3, 1.15) both;
+}
+.app.game .bag-me { background: radial-gradient(circle at 50% 18%, #4b3f9a 0, transparent 60%), linear-gradient(180deg, var(--night-1), var(--night-2)); border-right: 3px solid var(--ink); }
+.app.game .bag-portrait { background: radial-gradient(circle, rgba(255, 209, 102, 0.35), transparent 68%); box-shadow: 0 0 0 4px var(--gold-2), 0 0 0 7px var(--ink); margin-bottom: 0.4rem; }
+.app.game .bag-name { color: var(--sun); text-shadow: 0 3px 0 var(--ink); font-size: 1.25rem; }
+.app.game .bag-stats div { background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 12px; padding: 0.35rem 0.65rem; }
+.app.game .meter i { height: 14px; border: 2px solid var(--lip); border-radius: 999px; background: rgba(0, 0, 0, 0.35); }
+.app.game .meter b { background: linear-gradient(180deg, #a8f0a6, #4cc454 55%, #2f8f3a); }
+.app.game .meter b.mid { background: linear-gradient(180deg, #ffe58a, #ffc21a 55%, #d99a00); }
+.app.game .meter b.low { background: linear-gradient(180deg, #ff9a8a, #ff4f5e 55%, #c42a3a); }
+.app.game .recipe, .app.game .trophy { border-radius: 16px; border-width: 3px; background: linear-gradient(180deg, #fff, #f6f4ff); box-shadow: 0 3px 0 var(--ink); }
+.app.game .trophy.got { background: linear-gradient(180deg, #fff6d2, #ffe58a); box-shadow: 0 4px 0 var(--ink), 0 0 16px rgba(255, 194, 26, 0.35); }
+.app.game .trophy:not(.got) .trophy-icon { filter: grayscale(1); opacity: 0.6; }
+
+/* ---- dark console screens: BetOS, the BPOL exchange, the clinic ---- */
+.app.game .pc-overlay { background: radial-gradient(circle at 50% 40%, rgba(20, 16, 60, 0.55), rgba(6, 5, 20, 0.85)); isolation: isolate; }
+.app.game .pc-monitor {
+  background: linear-gradient(180deg, var(--night-1), var(--night-2)); color: #eef0ff; border: 3px solid #000; border-radius: 26px;
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.14), 0 8px 0 #07061a, 0 30px 80px rgba(0, 0, 0, 0.6);
+  animation: place-in 0.25s cubic-bezier(.2, .9, .3, 1.15) both; overscroll-behavior: contain;
+}
+.app.game .pc-monitor .meta { color: #b3b6e0; }
+.app.game .pc-monitor .meta.mine { color: var(--sun); }
+.app.game .pc-monitor a { color: #9fdcff; }
+.app.game .pc-monitor .btn.ghost { color: #fff; }
+
+/* BetOS: a game-console betting screen (keeps every key: Y / N, 1 to 5, Enter, A / D) */
+.app.game .pc-monitor.betos { width: min(860px, 100%); max-height: calc(100vh - 2rem); padding: 0; border-radius: 26px; }
+.app.game .title95 {
+  gap: 0.6rem; padding: 0.7rem 0.8rem 0.7rem 1.1rem; font: 800 0.9rem Nunito, sans-serif; border-bottom: 3px solid #000;
+  background: linear-gradient(90deg, #8a3dff 0%, #5d43d6 55%, #10b981 100%); box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.25);
+}
+.app.game .title95 strong { font: 400 1.15rem Bungee, sans-serif; text-shadow: 0 3px 0 rgba(0, 0, 0, 0.45); margin-right: 0.3rem; }
+.app.game .title95 > span:not(.grow):not(.cash95) { background: rgba(0, 0, 0, 0.25); border-radius: 999px; padding: 0.1rem 0.6rem; }
+.app.game .title95 .cash95 {
+  background: linear-gradient(180deg, var(--gold-1), var(--gold-2)); color: var(--ink); border: 2px solid #000; border-radius: 999px; padding: 0.1rem 0.7rem;
+  box-shadow: 0 3px 0 #000;
+}
+.app.game .b95 {
+  font: 800 0.95rem/1.1 Nunito, sans-serif; color: #fff; border: 2px solid #07061a; border-radius: 12px; padding: 0.5rem 0.9rem;
+  background: linear-gradient(180deg, #5a52a0, #3a3373); box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.2), 0 4px 0 #07061a;
+  transition: transform 70ms ease, box-shadow 70ms ease, filter 120ms; text-shadow: 0 1px 0 rgba(0, 0, 0, 0.4);
+}
+.app.game .b95:hover:not(:disabled) { transform: translateY(-1px); filter: brightness(1.12); }
+.app.game .b95:active:not(:disabled) { transform: translateY(3px); box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.2), 0 1px 0 #07061a; background: linear-gradient(180deg, #5a52a0, #3a3373); }
+.app.game .b95.on { background: linear-gradient(180deg, var(--gold-1), var(--gold-2) 60%, var(--gold-3)); color: var(--ink); text-shadow: none; box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.6), 0 4px 0 #07061a; }
+.app.game .b95:disabled { opacity: 0.4; color: #fff; text-shadow: none; cursor: not-allowed; }
+.app.game .b95 kbd { font: 800 0.72rem Nunito, sans-serif; background: rgba(0, 0, 0, 0.3); color: inherit; border: 0; border-radius: 6px; padding: 0.05rem 0.35rem; margin-left: 0.35rem; }
+.app.game .b95.x { width: 38px; height: 38px; padding: 0; border-radius: 50%; background: linear-gradient(180deg, #ff8a72, #e8483a); font-size: 1rem; }
+.app.game .fog95 { margin: 0.8rem 1rem 0; border-radius: 14px; font: 800 0.9rem Nunito, sans-serif; background: linear-gradient(180deg, #5a1838, #3a1030); border: 2px solid #ff5f8f; }
+.app.game .tabs95 { gap: 8px; padding: 0.9rem 1rem 0; background: none; flex-wrap: wrap; }
+.app.game .tabs95 button {
+  font: 400 0.82rem Bungee, sans-serif; color: #fff; padding: 0.5rem 0.9rem 0.45rem; border: 2px solid #07061a; border-radius: 14px;
+  background: linear-gradient(180deg, #4a4386, #2f2a62); box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.15), 0 4px 0 #07061a; transition: transform 70ms;
+}
+.app.game .tabs95 button:hover { transform: translateY(-1px); }
+.app.game .tabs95 button.on {
+  color: #fff; background: linear-gradient(180deg, #c18bff, #9945ff 55%, #6e2de0); box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.35), 0 4px 0 #07061a, 0 0 18px rgba(153, 69, 255, 0.55);
+}
+.app.game .tabs95 em { font: 700 0.7rem Nunito, sans-serif; margin-top: 0.1rem; opacity: 0.75; }
+.app.game .screen95 { padding: 0.9rem 1rem 1.1rem; }
+.app.game .screen95 .meta { font: 600 0.88rem/1.45 Nunito, sans-serif; }
+.app.game .card95 {
+  background: linear-gradient(180deg, #342c75, #211b50); border: 2px solid rgba(255, 255, 255, 0.14); border-radius: 22px; padding: 1.1rem 1.2rem;
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.1), 0 6px 0 #07061a, 0 16px 30px rgba(0, 0, 0, 0.35); min-height: 270px;
+}
+.app.game .card95 h3 { font: 400 1.08rem/1.35 Bungee, sans-serif; text-shadow: 0 2px 0 #07061a; }
+.app.game .card95 input, .app.game .card95 select, .app.game .pm-tools input {
+  font: 700 0.95rem Nunito, sans-serif; color: #fff; background: rgba(0, 0, 0, 0.3); border: 2px solid rgba(255, 255, 255, 0.18); border-radius: 12px; padding: 0.5rem 0.7rem;
+}
+.app.game .card95 select option { color: var(--ink); }
+.app.game .odds95 { height: 2.1rem; border: 2px solid #07061a; border-radius: 999px; overflow: hidden; font: 800 0.8rem Nunito, sans-serif; color: #fff; text-shadow: 0 1px 0 rgba(0, 0, 0, 0.45); box-shadow: 0 3px 0 #07061a; }
+.app.game .odds95 .yes { background: linear-gradient(180deg, #6fe0a0, #2fbf71 55%, #1f9457); padding-left: 0.8rem; }
+.app.game .odds95 .no { background: linear-gradient(180deg, #ff9a8e, #ff5a6e 55%, #d63650); padding-right: 0.8rem; }
+.app.game .ticket .sides { gap: 0.7rem; }
+.app.game .b95.big { font: 400 1.15rem Bungee, sans-serif; padding: 0.8rem; border-radius: 16px; }
+.app.game .b95.big.yes { background: linear-gradient(180deg, #6fe0a0, #2fbf71 55%, #1f9457); }
+.app.game .b95.big.no { background: linear-gradient(180deg, #ff9a8e, #ff5a6e 55%, #d63650); }
+.app.game .ticket .sides:has(.on) .b95.big:not(.on) { opacity: 0.45; filter: saturate(0.6); }
+.app.game .b95.big.on { box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.4), 0 4px 0 #07061a, 0 0 0 3px var(--sun), 0 0 22px rgba(255, 209, 102, 0.55); color: #fff; text-shadow: 0 2px 0 rgba(0, 0, 0, 0.35); }
+.app.game .b95.chip { border-radius: 999px; padding: 0.4rem 0.8rem; }
+.app.game .slip { margin: 0; font: 700 0.92rem Nunito, sans-serif; color: #c9cbef; }
+.app.game .slip b { color: var(--sun); font-weight: 800; }
+.app.game .b95.confirm {
+  font: 400 1rem Bungee, sans-serif; padding: 0.75rem 1.3rem; border-radius: 16px; color: var(--ink); text-shadow: 0 1px 0 rgba(255, 255, 255, 0.5);
+  background: linear-gradient(180deg, var(--gold-1), var(--gold-2) 60%, var(--gold-3)); box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.6), 0 5px 0 #07061a;
+}
+.app.game .b95.confirm:disabled { background: linear-gradient(180deg, #5a52a0, #3a3373); color: #fff; }
+.app.game .b95.confirm kbd { background: rgba(29, 27, 58, 0.2); }
+.app.game .deck-row { gap: 0.7rem; }
+.app.game .deck-arrow { width: 46px; height: 46px; padding: 0; border-radius: 50%; font-size: 1rem; }
+.app.game .deck-count { font: 800 0.85rem Nunito, sans-serif; color: #fff; }
+.app.game .deck-count span { color: #8f93c4; }
+.app.game .stamp { font: 400 1.9rem Bungee, sans-serif; color: var(--sun); text-shadow: 0 4px 0 #07061a; }
+.app.game .stamp::before { border-color: var(--sun); border-radius: 18px; background: rgba(23, 19, 58, 0.6); }
+.app.game .pm-wallet { font: 700 0.9rem Nunito, sans-serif; background: rgba(0, 0, 0, 0.25); border: 2px solid rgba(255, 255, 255, 0.12); border-radius: 18px; }
+.app.game .pm-tools { font: 700 0.9rem Nunito, sans-serif; }
+.app.game .pc-monitor .toast { color: var(--ink); }
+.app.game .practice-badge { border-radius: 999px; }
+
+/* the BPOL exchange and the clinic share the console look */
+.app.game .pc-bar { background: var(--night-1); border-bottom-color: rgba(255, 255, 255, 0.14); }
+.app.game .pc-monitor.clinic h2 { color: var(--sun); text-shadow: 0 3px 0 #07061a; }
+.app.game .betos::after { display: none; } /* the old scanline layer sat over a scrolling box and repainted badly */
+.app.game .betos .toast, .app.game .betos .toast * { font-family: Nunito, sans-serif; font-weight: 800; font-size: 0.9rem; }
+.app.game .bag-portrait { border-radius: 22px; padding: 0.5rem 1rem; background: radial-gradient(circle at 50% 75%, rgba(255, 209, 102, 0.3), rgba(255, 255, 255, 0.04) 70%); }
+
+/* small screens: the HUD wraps to two rows, so panels start lower; the bag scrolls as one column */
+@media (max-width: 560px) {
+  .app.game .place-layer { inset: 196px 0.5rem 0.5rem; }
+  .app.game .place-layer .place { padding: 0 0.8rem 1rem; border-radius: 22px; }
+  .app.game .place-head { margin: 0 -0.8rem 0.8rem; padding: 0.6rem 0.8rem; }
+  .app.game .place-head h2 { font-size: 1.15rem; }
+  .app.game .place .mirror.small { position: static; justify-self: center; padding: 0.6rem 1.4rem 0.3rem; }
+  .app.game .bag { overflow: auto; border-radius: 22px; }
+  .app.game .bag-me { border-right: 0; border-bottom: 3px solid var(--ink); }
+  .app.game .pc-monitor.betos { border-radius: 20px; }
+  .app.game .title95 > span:not(.grow):not(.cash95) { display: none; }
+  .app.game .deck-arrow { display: none; }
+}

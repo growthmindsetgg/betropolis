@@ -162,7 +162,7 @@ Your ${bal} BPOL (including any you bought with SOL) carries over to the new cha
       <main className="stage">
         {screen === 'room' && <Room player={player} dispatch={dispatch} openPC={() => setPc(true)} goOutside={() => setScreen('city')} openInventory={(t) => setBag(t ?? 'wear')} paused={pc || !!bag || exchange || !!player.fainted} />}
         {/* the city stays alive (frozen and blurred) behind a place's panel, so walking out is instant */}
-        {screen !== 'room' && <City player={player} centreUnlocked={unlocked} enter={enter} active={screen === 'city'} />}
+        {screen !== 'room' && <City player={player} centreUnlocked={unlocked} enter={enter} active={screen === 'city' && !bag && !pc && !exchange && !player.fainted} />}
         {screen !== 'room' && screen !== 'city' && (
           <div className="place-layer">
             {screen === 'clothing' && <Clothing player={player} dispatch={dispatch} onLeave={leave} />}

@@ -42,6 +42,11 @@ export function City({ player, centreUnlocked, enter, active = true }: { player:
   // while a shop panel is open the city keeps its last frame (blurred) and ignores input
   const activeRef = useRef(active)
   activeRef.current = active
+  const viewRef = useRef<IsoView | null>(null)
+  // freeze the city while a place's panel covers it; the last frame stays, blurred, behind the panel
+  useEffect(() => {
+    if (viewRef.current) viewRef.current.paused = !active
+  }, [active])
   const [hint, setHint] = useState<{ text: string; key?: string } | null>(null)
   const [speed, setSpeed] = useState<number | null>(null)
   // day / night: the toggle sets a target, the loop eases the lighting toward it over ~2.5 s
@@ -80,6 +85,8 @@ export function City({ player, centreUnlocked, enter, active = true }: { player:
     if (!built) return
     const world: CityWorld = built
     const v = new IsoView(canvasRef.current!, { hd: true, perspective: 55, background: HORIZON, shadowSize: 40 })
+    viewRef.current = v
+    v.paused = !activeRef.current
     // sky dome, reflections, sun, fog, exposure and bloom for day and night (bloom: lamps, neon and lit windows glow; sunlit walls don't)
     const daylight = cityDaylight(v, SUN_DIR)
     let nightLevel = nightRef.current ? 1 : 0
