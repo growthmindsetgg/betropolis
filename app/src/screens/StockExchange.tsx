@@ -18,6 +18,7 @@ const pitOf = (q: string): PitId | null => KEYWORDS.find(([, re]) => re.test(q))
 
 function useBoardRows(client: ChainClient) {
   const [rows, setRows] = useState<BoardRow[]>([])
+  const [loaded, setLoaded] = useState(false)
   useEffect(() => {
     let alive = true
     const load = async () => {
@@ -47,7 +48,7 @@ function useBoardRows(client: ChainClient) {
       const by = PITS.map((p) => out.filter((r) => r.pit === p.id))
       const mixed: BoardRow[] = []
       for (let i = 0; mixed.length < out.length; i++) by.forEach((list) => list[i] && mixed.push(list[i]))
-      if (alive) setRows(mixed)
+      if (alive) (setRows(mixed), setLoaded(true))
     }
     load()
     const id = setInterval(load, 30_000)
@@ -56,7 +57,7 @@ function useBoardRows(client: ChainClient) {
       clearInterval(id)
     }
   }, [client])
-  return rows
+  return { rows, loaded }
 }
 
 function linesFor(p: Pulse, mood: Mood, rows: BoardRow[]): string[] {
@@ -85,10 +86,10 @@ export function StockExchange({ client, paused, openMarkets, onLeave }: { client
   const [forced, setForced] = useState<Mood | null>(null)
   const [autoMood, setAutoMood] = useState<Mood>('flat')
   const [bellAt, setBellAt] = useState(0)
-  const rows = useBoardRows(client)
+  const { rows, loaded } = useBoardRows(client)
   const mood = forced ?? autoMood
-  const live = useRef({ pulse, mood, rows, openMarkets, paused })
-  live.current = { pulse, mood, rows, openMarkets, paused }
+  const live = useRef({ pulse, mood, rows, loaded, openMarkets, paused })
+  live.current = { pulse, mood, rows, loaded, openMarkets, paused }
 
   // prices: shared store, polled once a minute; the mood is recomputed on every update
   useEffect(
@@ -105,13 +106,14 @@ export function StockExchange({ client, paused, openMarkets, onLeave }: { client
     let f: Floor | null = null
     try {
       f = createFloor(host.current!, (pit) => live.current.openMarkets(pit))
-    } catch {
+    } catch (e) {
+      console.warn('[exchange] 3D floor failed, showing the flat board', e)
       setFlat(true)
       return
     }
     floorRef.current = f
     f.setPulse(live.current.pulse)
-    f.setRows(live.current.rows)
+    f.setRows(live.current.rows, live.current.loaded)
     f.setMood(live.current.mood)
     f.setPaused(live.current.paused)
     return () => {
@@ -120,7 +122,7 @@ export function StockExchange({ client, paused, openMarkets, onLeave }: { client
     }
   }, [])
   useEffect(() => floorRef.current?.setPulse(pulse), [pulse])
-  useEffect(() => floorRef.current?.setRows(rows), [rows])
+  useEffect(() => floorRef.current?.setRows(rows, loaded), [rows, loaded])
   useEffect(() => floorRef.current?.setMood(mood), [mood])
   useEffect(() => floorRef.current?.setPaused(paused), [paused])
 

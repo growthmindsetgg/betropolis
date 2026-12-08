@@ -60,7 +60,7 @@ function tickerTexture() {
 /** Build the building. Returns the model (local, door on +z) and its footprint for place(). */
 export function stockExchange() {
   const s = new THREE.Group()
-  const stone = plainMat(STONE, 0.75)
+  const stone = plainMat(STONE, 0.6) // roughness/metal pairs match existing city ones, so baking adds no meshes
   const dark = plainMat(0x2a2f3a, 0.35, 0.4)
   // body (plaster with windows on the sides and back) and a stone plinth
   s.add(fbox(EXCHANGE_W, 10, FRONT + 3.5, facadeOf('white'), 0, 0, (FRONT - 3.5) / 2))
@@ -86,8 +86,8 @@ export function stockExchange() {
   s.add(pbox(EXCHANGE_W + 0.4, 1.3, EXCHANGE_D + 0.4, dark, 0, 8.6, 0.1))
   s.add(pbox(EXCHANGE_W + 0.9, 0.35, EXCHANGE_D + 0.9, stone, 0, 9.9, 0.15))
   // thin glowing rails above and below the ticker
-  s.add(pbox(EXCHANGE_W + 0.42, 0.06, 0.06, glowMat(0x2dff8a, 3, 0.8), 0, 8.6, FRONT + 0.88, false))
-  s.add(pbox(EXCHANGE_W + 0.42, 0.06, 0.06, glowMat(0x2dff8a, 3, 0.8), 0, 9.84, FRONT + 0.88, false))
+  s.add(pbox(EXCHANGE_W + 0.42, 0.06, 0.06, glowMat(0x2dff8a, 3.5, 0.6), 0, 8.6, FRONT + 0.88, false))
+  s.add(pbox(EXCHANGE_W + 0.42, 0.06, 0.06, glowMat(0x2dff8a, 3.5, 0.6), 0, 9.84, FRONT + 0.88, false))
   // pediment: a triangular prism over the portico
   const tri = new THREE.Shape()
   tri.moveTo(-(EXCHANGE_W + 0.9) / 2, 0)
@@ -98,19 +98,14 @@ export function stockExchange() {
   ped.position.set(0, 10.25, 0.15 - (EXCHANGE_D + 0.9) / 2)
   ped.castShadow = ped.receiveShadow = true
   s.add(ped)
-  // gold disc in the pediment
-  const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 0.12, 20), plainMat(0xd4a73a, 0.3, 0.8))
-  disc.rotation.x = Math.PI / 2
-  disc.position.set(0, 10.95, 0.15 + (EXCHANGE_D + 0.9) / 2 + 0.03)
-  s.add(disc)
-  // name over the door, under the frieze
-  s.add(signBoard('Stock Exchange', '#1d1b3a', 6.4, 0.85, 0, 6.6, FRONT + 0.2, '#ffd166'))
+  // name on the pediment face, above the ticker
+  s.add(signBoard('Stock Exchange', '#1d1b3a', 6.4, 0.85, 0, 10.4, 0.15 + (EXCHANGE_D + 0.9) / 2 + 0.1, '#ffd166'))
   // bronze bull on the steps, left of the door (has its own blocker in cityWorld)
-  const bronze = plainMat(BRONZE, 0.35, 0.85)
+  const bronze = plainMat(BRONZE, 0.35, 0.7)
   const bull = new THREE.Group()
   bull.add(pbox(1.8, 0.8, 0.8, bronze, 0, 0.55, 0)) // body
   bull.add(pbox(0.6, 0.6, 0.6, bronze, 1.05, 0.65, 0)) // head, lowered to charge
-  for (const z of [-0.3, 0.3]) bull.add(pbox(0.1, 0.1, 0.45, plainMat(0xe9e0c8, 0.4), 1.2, 1.2, z * 1.4)) // horns
+  for (const z of [-0.3, 0.3]) bull.add(pbox(0.1, 0.1, 0.45, plainMat(0xe9e0c8, 0.6), 1.2, 1.2, z * 1.4)) // horns
   for (const x of [-0.7, 0.7]) for (const z of [-0.28, 0.28]) bull.add(pbox(0.2, 0.55, 0.2, bronze, x, 0, z)) // legs
   bull.add(pbox(0.9, 0.12, 0.95, stone, 0, -0.12, 0, false)) // plinth slab
   bull.position.set(-4.6, 0.12, FRONT + 1.55)

@@ -21,7 +21,7 @@ export interface BoardRow { pit: PitId; q: string; yes: number | null }
 
 export interface Floor {
   setPulse(p: Pulse): void
-  setRows(rows: BoardRow[]): void
+  setRows(rows: BoardRow[], loaded?: boolean): void
   setMood(m: Mood): void
   bell(): void
   say(text: string): void
@@ -134,6 +134,7 @@ export function createFloor(host: HTMLElement, onPick?: (p: PitId) => void): Flo
   boxAt(BW + 0.8, 0.12, 0.3, gold, 0, 2.3 + BH + 0.6, BACK + 0.1)
   let pulse: Pulse | null = null
   let rows: BoardRow[] = []
+  let rowsLoaded = false
   let mood: Mood = 'flat'
   let bellUntil = 0
   const drawBoard = () => {
@@ -182,7 +183,7 @@ export function createFloor(host: HTMLElement, onPick?: (p: PitId) => void): Flo
     const list = rows.slice(0, 7)
     if (!list.length) {
       ctx.fillStyle = '#5d6a88'
-      ctx.fillText('Loading odds…', x0, 230)
+      ctx.fillText(rowsLoaded ? 'No open markets right now' : 'Loading odds…', x0, 230)
     }
     list.forEach((r, i) => {
       const y = 225 + i * 78
@@ -206,6 +207,7 @@ export function createFloor(host: HTMLElement, onPick?: (p: PitId) => void): Flo
   const tape = canvasTex(2400, 64)
   track(tape.tex)
   tape.tex.wrapS = THREE.RepeatWrapping
+  const tapes: THREE.Texture[] = [] // one clone per wall (own repeat); each needs its own upload flag
   const drawTape = () => {
     const { ctx } = tape
     ctx.fillStyle = '#05070a'
@@ -225,6 +227,7 @@ export function createFloor(host: HTMLElement, onPick?: (p: PitId) => void): Flo
       if (x > 2350) break
     }
     tape.tex.needsUpdate = true
+    tapes.forEach((t) => (t.needsUpdate = true))
   }
   drawTape()
   const tapeMat = track(new THREE.MeshBasicMaterial({ map: tape.tex, toneMapped: false }))
@@ -239,9 +242,11 @@ export function createFloor(host: HTMLElement, onPick?: (p: PitId) => void): Flo
     mesh.position.set(x, 11.9, z)
     mesh.rotation.y = rotY
     scene.add(mesh)
-    return t
+    tapes.push(t)
   }
-  const tapes = [tapeAt(W - 1, 0, BACK + 0.15, 0), tapeAt(D - 1, -W / 2 + 0.15, 0, Math.PI / 2), tapeAt(D - 1, W / 2 - 0.15, 0, -Math.PI / 2)]
+  tapeAt(W - 1, 0, BACK + 0.15, 0)
+  tapeAt(D - 1, -W / 2 + 0.15, 0, Math.PI / 2)
+  tapeAt(D - 1, W / 2 - 0.15, 0, -Math.PI / 2)
   boxAt(W, 0.1, 0.3, gold, 0, 11.45, BACK + 0.15)
 
   // ---------- the opening bell (top left of the board) ----------
@@ -546,8 +551,9 @@ export function createFloor(host: HTMLElement, onPick?: (p: PitId) => void): Flo
       drawBoard()
       drawTape()
     },
-    setRows(r) {
+    setRows(r, loaded = true) {
       rows = r
+      rowsLoaded = loaded
       drawBoard()
       drawTape()
     },
