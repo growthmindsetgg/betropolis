@@ -42,6 +42,7 @@ function disposeHuman(h: HumanGLB) {
     const m = o as THREE.SkinnedMesh
     if (!m.isSkinnedMesh) return // hats use the shared cached meshes from human.ts
     ;(Array.isArray(m.material) ? m.material : [m.material]).forEach((x) => x.dispose())
+    m.skeleton.dispose() // the cloned skeleton's bone texture
   })
 }
 
@@ -293,6 +294,7 @@ export function CreatorStage({ look, wave = 0 }: { look: Look; wave?: number }) 
         if (!stage.human) setFailed(true)
         return
       }
+      if (stage.human) h.idle.time = stage.human.idle.time // keep breathing in step so swatch clicks don't pop
       h.mixer.update(0)
       if (stage.rig) stage.turn.remove(stage.rig)
       if (stage.human) disposeHuman(stage.human)

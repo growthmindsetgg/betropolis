@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { AvatarStage } from '../game/Avatar'
+import { CreatorStage } from './CreatorStage'
+import './creator.css'
 import { Dispatch, FACES, HAIR_COLORS, HAIRS, Look, NEW_SHIFT, OUTFITS, Player, Shift, SKINS, STARTING_CASH, TRAITS, TraitId } from '../game/state'
 
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1)
@@ -69,11 +70,13 @@ export function Creator({ dispatch }: { dispatch: Dispatch }) {
   const [trait, setTrait] = useState<TraitId>('gambler')
   const [look, setLook] = useState<Look>({ skin: SKINS[1], hair: 'short', hairColor: HAIR_COLORS[0], face: 'smile', outfit: 'tee', hat: 'none' })
   const set = (patch: Partial<Look>) => setLook((l) => ({ ...l, ...patch }))
+  const [wave, setWave] = useState(0) // bump to make the preview wave (new outfit, Surprise me)
 
   const surprise = () => {
     setLook({ skin: pick(SKINS), hair: pick(HAIRS), hairColor: pick(HAIR_COLORS), face: pick(FACES), outfit: pick(outfitIds), hat: 'none' })
     setTrait(pick(Object.keys(TRAITS) as TraitId[]))
     setName(randomName())
+    setWave((w) => w + 1)
   }
 
   const moveIn = () => {
@@ -104,7 +107,7 @@ export function Creator({ dispatch }: { dispatch: Dispatch }) {
   }
 
   return (
-    <div className="maker">
+    <div className="maker cv2">
       <div className="maker-sky" aria-hidden>
         <i className="sun" />
         <i className="cloud c1" />
@@ -138,12 +141,15 @@ export function Creator({ dispatch }: { dispatch: Dispatch }) {
           </div>
         </div>
         <Cycler label="Face" value={look.face} options={FACES} onChange={(face) => set({ face })} />
-        <Cycler label="Starter fit" value={look.outfit} options={outfitIds} onChange={(outfit) => set({ outfit })} show={(id) => starters.find((o) => o.id === id)?.name ?? id} />
+        <Cycler label="Starter fit" value={look.outfit} options={outfitIds} onChange={(outfit) => {
+          set({ outfit })
+          setWave((w) => w + 1)
+        }} show={(id) => starters.find((o) => o.id === id)?.name ?? id} />
       </section>
 
       <section className="maker-centre">
         <div className="maker-stage">
-          <AvatarStage look={look} height={380} />
+          <CreatorStage look={look} wave={wave} />
         </div>
         <div className="nameplate">
           <input value={name} maxLength={18} onChange={(e) => setName(e.target.value)} aria-label="Your name" placeholder="Your name" />
