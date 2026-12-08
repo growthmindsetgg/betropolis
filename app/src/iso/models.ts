@@ -1,150 +1,30 @@
-// Blocky characters, cars, palms and city props, all built from boxes in code.
+// Characters (via human.ts), cars, palms and city props, built in code.
 import * as THREE from 'three'
-import { CARS, HatId, Look, OUTFITS } from '../game/state'
+import { CARS, HatId, Look } from '../game/state'
+import { buildCharacter, buildHatOnly, seatPose, walkCycle, type CharacterRig } from './human'
 import { box, facadeTex, group, hex, mat, pixelTex, rng, signTex } from './kit'
 
-// ---------- characters ----------
-const faceCache = new Map<string, THREE.Texture>()
-function faceTex(skin: string, face: Look['face']) {
-  const k = skin + face
-  let t = faceCache.get(k)
-  if (t) return t
-  t = pixelTex(8, 8, (c) => {
-    c.fillStyle = skin
-    c.fillRect(0, 0, 8, 8)
-    c.fillStyle = '#1d1b3a'
-    if (face === 'shades') {
-      c.fillRect(1, 3, 6, 1)
-      c.fillRect(1, 3, 2, 2)
-      c.fillRect(5, 3, 2, 2)
-    } else if (face === 'calm') {
-      c.fillRect(2, 3, 1, 1)
-      c.fillRect(5, 3, 1, 1)
-    } else {
-      c.fillRect(2, 3, 1, 2)
-      c.fillRect(5, 3, 1, 2)
-    }
-    if (face === 'grin') {
-      c.fillRect(2, 6, 4, 1)
-      c.fillStyle = '#ffffff'
-      c.fillRect(3, 6, 2, 1)
-    } else if (face === 'calm') {
-      c.fillRect(3, 6, 2, 1)
-    } else {
-      c.fillRect(2, 5, 1, 1)
-      c.fillRect(5, 5, 1, 1)
-      c.fillRect(3, 6, 2, 1)
-    }
-    c.fillStyle = 'rgba(255,120,120,0.45)'
-    c.fillRect(1, 5, 1, 1)
-    c.fillRect(6, 5, 1, 1)
-  })
-  faceCache.set(k, t)
-  return t
-}
+// ---------- characters (HD stylised humans, built in human.ts) ----------
+export type { CharacterRig }
 
-function hat(id: HatId) {
-  const g = new THREE.Group()
-  const top = 1.62 + 0.62 // head top
-  switch (id) {
-    case 'cap':
-      g.add(box(0.66, 0.2, 0.66, 0xff6b57, 0, top - 0.04, 0), box(0.5, 0.06, 0.3, 0xff6b57, 0, top - 0.04, 0.45))
-      break
-    case 'beanie':
-      g.add(box(0.68, 0.28, 0.68, 0x7b61ff, 0, top - 0.12, 0), box(0.72, 0.1, 0.72, 0x5a44d6, 0, top - 0.14, 0), box(0.14, 0.14, 0.14, 0xffffff, 0, top + 0.16, 0))
-      break
-    case 'bucket':
-      g.add(box(0.9, 0.05, 0.9, 0xf3d9a4, 0, top - 0.06, 0), box(0.62, 0.24, 0.62, 0xf3d9a4, 0, top - 0.04, 0))
-      break
-    case 'cowboy':
-      g.add(box(1.1, 0.05, 1.0, 0x9b5e2e, 0, top - 0.04, 0), box(0.56, 0.32, 0.5, 0x9b5e2e, 0, top, 0), box(0.58, 0.06, 0.52, 0x3a2414, 0, top + 0.02, 0))
-      break
-    case 'crown': {
-      g.add(box(0.62, 0.12, 0.62, 0xf2c230, 0, top - 0.02, 0))
-      for (const [x, z] of [[-0.25, -0.25], [0.25, -0.25], [-0.25, 0.25], [0.25, 0.25], [0, 0.25]])
-        g.add(box(0.12, 0.14, 0.12, 0xf2c230, x, top + 0.1, z))
-      g.add(box(0.08, 0.08, 0.04, 0xe2483d, 0, top + 0.02, 0.32))
-      break
-    }
-  }
-  return g
-}
-
-function hair(look: Look) {
-  const g = new THREE.Group()
-  const c = look.hairColor
-  const top = 2.24
-  switch (look.hair) {
-    case 'short':
-      g.add(box(0.66, 0.14, 0.66, c, 0, top - 0.06, 0), box(0.66, 0.28, 0.12, c, 0, top - 0.3, -0.28), box(0.66, 0.1, 0.1, c, 0, top - 0.14, 0.3))
-      break
-    case 'buzz':
-      g.add(box(0.63, 0.06, 0.63, c, 0, top - 0.03, 0))
-      break
-    case 'long':
-      g.add(box(0.68, 0.14, 0.68, c, 0, top - 0.06, 0), box(0.7, 0.8, 0.14, c, 0, top - 0.86, -0.3), box(0.12, 0.5, 0.6, c, -0.33, top - 0.56, -0.02), box(0.12, 0.5, 0.6, c, 0.33, top - 0.56, -0.02))
-      break
-    case 'curly':
-      for (let i = 0; i < 9; i++) g.add(box(0.26, 0.24, 0.26, c, -0.22 + (i % 3) * 0.22, top - 0.08 + (i % 2) * 0.05, -0.22 + Math.floor(i / 3) * 0.22))
-      break
-    case 'bun':
-      g.add(box(0.66, 0.12, 0.66, c, 0, top - 0.05, 0), box(0.3, 0.26, 0.3, c, 0, top + 0.04, -0.18), box(0.66, 0.3, 0.12, c, 0, top - 0.34, -0.28))
-      break
-  }
-  return g
-}
-
-export interface CharacterRig extends THREE.Group {
-  userData: { legL: THREE.Object3D; legR: THREE.Object3D; armL: THREE.Object3D; armR: THREE.Object3D; walk: number }
-}
-
-function limb(w: number, h: number, d: number, color: THREE.ColorRepresentation, x: number, y: number, skinEnd?: string) {
-  // pivot at the top so limbs swing from the hip/shoulder
-  const pivot = new THREE.Group()
-  pivot.position.set(x, y, 0)
-  const m = box(w, h, d, color, 0, -h, 0)
-  pivot.add(m)
-  if (skinEnd) pivot.add(box(w * 0.9, 0.14, d * 0.9, skinEnd, 0, -h - 0.12, 0))
-  return pivot
-}
-
-/** Blocky character ~2.3 units tall, facing +z. */
+/** Rounded, HD-shaded character ~2.3 units tall, feet at y=0, facing +z. See human.ts for the rig. */
 export function character(look: Look): CharacterRig {
-  const o = OUTFITS.find((x) => x.id === look.outfit) ?? OUTFITS[0]
-  const g = new THREE.Group() as CharacterRig
-  const legL = limb(0.32, 0.78, 0.34, o.bottom, -0.18, 0.86)
-  const legR = limb(0.32, 0.78, 0.34, o.bottom, 0.18, 0.86)
-  g.add(legL, legR, box(0.3, 0.1, 0.4, 0x2a2a38, -0.18, 0, 0.03), box(0.3, 0.1, 0.4, 0x2a2a38, 0.18, 0, 0.03))
-  g.add(box(0.76, 0.78, 0.4, o.top, 0, 0.84, 0))
-  if (o.id === 'suit') g.add(box(0.1, 0.5, 0.02, 0xe2483d, 0, 1.06, 0.21), box(0.24, 0.12, 0.02, 0xffffff, 0, 1.52, 0.21))
-  if (o.id === 'gold') g.add(box(0.06, 0.7, 0.02, 0x14141f, 0, 0.88, 0.21))
-  if (o.id === 'floral') for (const [x, y] of [[-0.2, 1.3], [0.15, 1.1], [-0.1, 0.95], [0.22, 1.42]]) g.add(box(0.1, 0.1, 0.02, 0xe2483d, x, y, 0.21, { outline: false }))
-  const armL = limb(0.24, 0.62, 0.3, o.top, -0.51, 1.6, look.skin)
-  const armR = limb(0.24, 0.62, 0.3, o.top, 0.51, 1.6, look.skin)
-  g.add(armL, armR)
-  const skin = mat(look.skin)
-  const faceM = mat(0xffffff, { map: faceTex(look.skin, look.face) })
-  g.add(box(0.6, 0.6, 0.6, look.skin, 0, 1.62, 0, { material: [skin, skin, skin, skin, faceM, skin] }))
-  g.add(hair(look))
-  if (look.hat !== 'none') g.add(hat(look.hat))
-  g.userData = { legL, legR, armL, armR, walk: 0 }
-  return g
+  return buildCharacter(look)
 }
 
+/** Walk cycle; call every frame. Eases back to rest when `moving` is false. Ignored while seated. */
 export function animateWalk(c: CharacterRig, moving: boolean, dt: number) {
-  const u = c.userData
-  u.walk = moving ? u.walk + dt * 10 : u.walk * 0.8
-  const a = moving ? Math.sin(u.walk) * 0.7 : 0
-  u.legL.rotation.x = a
-  u.legR.rotation.x = -a
-  u.armL.rotation.x = -a * 0.8
-  u.armR.rotation.x = a * 0.8
+  walkCycle(c, moving, dt)
 }
 
+/** Driving pose on/off. Seated: place the rig origin under the hips at seatTopY - RIG.seatContactY (0.77). */
+export function setSeated(c: CharacterRig, seated: boolean) {
+  seatPose(c, seated)
+}
+
+/** Just the hat, offset so portrait.ts frames it (head top ~2.24 -> y offset -2.1). */
 export function hatOnly(id: HatId) {
-  const h = hat(id)
-  h.position.y = -2.1
-  return h
+  return buildHatOnly(id)
 }
 
 // ---------- cars ----------

@@ -783,6 +783,7 @@ export function buildCityWorld(centreUnlocked: boolean): CityWorld {
   water.position.y = -0.45
   water.receiveShadow = true
   water.userData.dynamic = true
+  water.name = 'water'
   g.add(water)
 
   const agents: Agent[] = []

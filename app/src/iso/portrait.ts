@@ -1,11 +1,13 @@
 // One shared offscreen renderer that turns characters, cars and hats into small pixel images,
 // so HUD, shop grids and leaderboards don't each need a WebGL context.
 import * as THREE from 'three'
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
 import type { HatId, Look } from '../game/state'
 import { car, character, hatOnly } from './models'
 
 let r: THREE.WebGLRenderer | null = null
 const cache = new Map<string, string>()
+const SS = 4 // render at 4x the nominal size so HD characters stay sharp in the HUD and shop grids
 const scene = new THREE.Scene()
 scene.add(new THREE.HemisphereLight(0xffffff, 0x8a6a4a, 2.2))
 const key = new THREE.DirectionalLight(0xfff1d6, 1.6)
@@ -14,10 +16,16 @@ scene.add(key)
 
 function shoot(obj: THREE.Object3D, w: number, h: number, viewH: number, centerY: number, yaw = 0.5, elev = 0.25) {
   if (!r) {
-    r = new THREE.WebGLRenderer({ antialias: false, alpha: true, preserveDrawingBuffer: true })
+    r = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true })
     r.setPixelRatio(1)
+    r.toneMapping = THREE.ACESFilmicToneMapping
+    r.toneMappingExposure = 1.1
+    const pmrem = new THREE.PMREMGenerator(r)
+    scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture // studio reflections for shades, chains, paint
+    scene.environmentIntensity = 0.6
+    pmrem.dispose()
   }
-  r.setSize(w, h, false)
+  r.setSize(w * SS, h * SS, false)
   const aspect = w / h
   const cam = new THREE.OrthographicCamera((-viewH * aspect) / 2, (viewH * aspect) / 2, viewH / 2, -viewH / 2, 0.1, 100)
   cam.position.set(Math.sin(yaw) * 20 * Math.cos(elev), centerY + Math.sin(elev) * 20, Math.cos(yaw) * 20 * Math.cos(elev))

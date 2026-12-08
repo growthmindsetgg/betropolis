@@ -1,55 +1,17 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
 import type { ChainClient, Market } from '../chain/types'
 import { payoutFor } from '../chain/types'
 import { usd, usePrices } from '../chain/prices'
-import { buyPm, claimPm, faucet, listPmMarkets, PmMarket, solBalance, txUrl, usdcBalance } from '../chain/pmamm'
 import { listWorldMarkets, WorldMarket } from '../chain/polymarket'
 import type { InjectedWallet } from '../chain/wallet'
 import { Dispatch, Player, rewardFor } from '../game/state'
 
+import { money, Msg, Odds, pct, timeLeft, Toast } from './marketBits'
+
 const CASH_PER_SOL_PROFIT = 500
-const CASH_PER_USDC_PROFIT = 5
+const SolanaTab = lazy(() => import('./SolanaMarkets'))
 
 type Tab = 'solana' | 'world' | 'city'
-type Msg = { text: string; bad?: boolean; link?: string } | null
-
-function timeLeft(ts: number) {
-  const s = ts - Date.now() / 1000
-  if (s <= 0) return 'Closed'
-  const d = Math.floor(s / 86400)
-  const h = Math.floor((s % 86400) / 3600)
-  const m = Math.floor((s % 3600) / 60)
-  return d > 0 ? `${d}d ${h}h left` : h > 0 ? `${h}h left` : `${m}m left`
-}
-
-const pct = (p: number) => `${Math.round(p * 100)}%`
-const money = (n: number) => n.toLocaleString(undefined, { maximumFractionDigits: n < 10 ? 2 : 0 })
-
-function Toast({ msg }: { msg: Msg }) {
-  if (!msg) return null
-  return (
-    <p className={msg.bad ? 'toast bad' : 'toast'} role="status">
-      {msg.text}
-      {msg.link && (
-        <>
-          {' '}
-          <a href={msg.link} target="_blank" rel="noreferrer">View on Solscan</a>
-        </>
-      )}
-    </p>
-  )
-}
-
-function Odds({ yes }: { yes: number }) {
-  const y = Math.min(99, Math.max(1, Math.round(yes * 100)))
-  return (
-    <div className="odds" aria-label={`${y}% Yes`}>
-      <div className="yes" style={{ width: `${y}%` }}>Yes {y}%</div>
-      <div className="no">No {100 - y}%</div>
-    </div>
-  )
-}
-
 export function Markets({
   client,
   player,
@@ -92,7 +54,11 @@ export function Markets({
           </button>
         </nav>
 
-        {tab === 'solana' && <SolanaTab player={player} dispatch={dispatch} wallet={wallet} onConnect={onConnect} />}
+        {tab === 'solana' && (
+          <Suspense fallback={<p className="meta">Loading Solana markets…</p>}>
+            <SolanaTab player={player} dispatch={dispatch} wallet={wallet} onConnect={onConnect} />
+          </Suspense>
+        )}
         {tab === 'world' && (
           <WorldTab
             onSeed={(m) => {
@@ -105,195 +71,6 @@ export function Markets({
       </div>
     </div>
   )
-}
-
-// ---------------- Solana: real devnet markets on the pm-AMM ----------------
-
-function SolanaTab({ player, dispatch, wallet, onConnect }: { player: Player; dispatch: Dispatch; wallet: InjectedWallet | null; onConnect: () => void }) {
-  const [markets, setMarkets] = useState<PmMarket[] | null>(null)
-  const [scanning, setScanning] = useState(false)
-  const [usdc, setUsdc] = useState<number | null>(null)
-  const [sol, setSol] = useState<number | null>(null)
-  const [msg, setMsg] = useState<Msg>(null)
-  const [busy, setBusy] = useState(false)
-  const [amount, setAmount] = useState<Record<string, string>>({})
-  const [filter, setFilter] = useState('')
-  const owner = wallet?.publicKey ?? null
-  const scanned = useRef(false)
-
-  const refresh = useCallback(async () => {
-    try {
-      const quick = await listPmMarkets(owner, false)
-      setMarkets((prev) => (scanned.current && prev ? mergeKeep(prev, quick) : quick))
-      if (owner) {
-        setUsdc(await usdcBalance(owner))
-        setSol(await solBalance(owner))
-      }
-    } catch (e) {
-      setMsg({ text: 'Could not reach Solana devnet: ' + (e as Error).message, bad: true })
-      setMarkets((m) => m ?? [])
-    }
-  }, [owner])
-
-  const scan = useCallback(async () => {
-    setScanning(true)
-    try {
-      setMarkets(await listPmMarkets(owner, true))
-      scanned.current = true
-    } catch (e) {
-      setMsg({ text: 'Market scan failed (devnet is busy). Showing featured markets. ' + (e as Error).message, bad: true })
-    } finally {
-      setScanning(false)
-    }
-  }, [owner])
-
-  useEffect(() => {
-    refresh().then(scan)
-  }, [refresh, scan])
-
-  const run = async (fn: () => Promise<Msg>) => {
-    setBusy(true)
-    setMsg(null)
-    try {
-      setMsg(await fn())
-      await refresh()
-    } catch (e) {
-      setMsg({ text: (e as Error).message, bad: true })
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  const shown = (markets ?? []).filter((m) => !filter || m.question.toLowerCase().includes(filter.toLowerCase()))
-
-  return (
-    <section>
-      <div className="pm-wallet">
-        {wallet ? (
-          <>
-            <span>
-              Wallet <strong>{owner!.toBase58().slice(0, 4)}…{owner!.toBase58().slice(-4)}</strong>
-            </span>
-            <span><strong>{usdc == null ? '…' : money(usdc)}</strong> mUSDC</span>
-            <span><strong>{sol == null ? '…' : sol.toFixed(3)}</strong> devnet SOL</span>
-            <button
-              className="btn small"
-              disabled={busy}
-              onClick={() => run(async () => ({ text: `Faucet sent ${money(await faucet(owner!))} test mUSDC to your wallet.` }))}
-            >
-              Get 1,000 test mUSDC
-            </button>
-            {sol != null && sol < 0.01 && (
-              <a className="meta" href="https://faucet.solana.com" target="_blank" rel="noreferrer">Need devnet SOL for fees? faucet.solana.com</a>
-            )}
-          </>
-        ) : (
-          <>
-            <span>Real bets on Solana devnet. Connect Phantom or Solflare (set to devnet) to trade.</span>
-            <button className="btn small primary" onClick={onConnect}>Connect wallet</button>
-          </>
-        )}
-      </div>
-      <p className="meta">
-        Markets run on the <a href="https://predict-pm-amm.dev" target="_blank" rel="noreferrer">Predict pm-AMM</a>: an automated market maker,
-        so the price is the crowd's probability. Each winning share pays 1 mUSDC. Test money only (devnet).
-      </p>
-
-      <Toast msg={msg} />
-
-      <div className="pm-tools">
-        <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Search markets: BTC, SOL, rain…" aria-label="Search markets" />
-        <span className="meta">{scanning ? 'Scanning devnet for more live markets…' : markets ? `${shown.length} markets` : 'Loading…'}</span>
-      </div>
-
-      <div className="market-list">
-        {markets == null && <p className="meta">Loading live markets from Solana devnet…</p>}
-        {shown.map((m) => {
-          const closed = m.resolved || Date.now() / 1000 >= m.endTs
-          const has = m.myYes + m.myNo > 0
-          const win = m.winner === 'yes' ? m.myYes : m.winner === 'no' ? m.myNo : 0
-          const amt = parseFloat(amount[m.pubkey] || '10')
-          return (
-            <article key={m.pubkey} className="market">
-              <h3>{m.question}</h3>
-              <Odds yes={m.yesPrice} />
-              <p className="meta">
-                {m.resolved ? `Resolved ${m.winner === 'yes' ? 'Yes' : 'No'}` : closed ? 'Closed, waiting for result' : timeLeft(m.endTs)}
-                {!m.resolved && <> · ${money(m.poolUsdc)} pool</>}
-                {' · '}
-                <a href={m.url} target="_blank" rel="noreferrer">on-chain</a>
-              </p>
-              {player.trait === 'analyst' && !closed && (
-                <p className="meta">Yes pays {(1 / Math.max(m.yesPrice, 0.01)).toFixed(2)}x · No pays {(1 / Math.max(1 - m.yesPrice, 0.01)).toFixed(2)}x (before 2% fee)</p>
-              )}
-              {has && (
-                <p className="meta mine">
-                  You hold {money(m.myYes)} Yes · {money(m.myNo)} No{m.spent > 0 && <> · spent {money(m.spent)} mUSDC</>}
-                </p>
-              )}
-              {!closed && wallet && (
-                <div className="bet-row">
-                  <input
-                    type="number"
-                    min="1"
-                    step="any"
-                    aria-label="Stake in mUSDC"
-                    value={amount[m.pubkey] ?? '10'}
-                    onChange={(e) => setAmount({ ...amount, [m.pubkey]: e.target.value })}
-                  />
-                  <span>mUSDC</span>
-                  {(['yes', 'no'] as const).map((side) => (
-                    <button
-                      key={side}
-                      className={`btn ${side}`}
-                      disabled={busy}
-                      onClick={() =>
-                        run(async () => {
-                          const r = await buyPm(wallet, m.pubkey, side === 'yes', amt)
-                          return { text: `Bought ${money(r.tokens)} ${side === 'yes' ? 'Yes' : 'No'} shares for ${money(amt)} mUSDC.`, link: txUrl(r.sig) }
-                        })
-                      }
-                    >
-                      Buy {side === 'yes' ? 'Yes' : 'No'}
-                    </button>
-                  ))}
-                </div>
-              )}
-              {m.resolved && has && wallet && (
-                <div className="bet-row">
-                  <button
-                    className="btn primary"
-                    disabled={busy}
-                    onClick={() =>
-                      run(async () => {
-                        const r = await claimPm(wallet, m)
-                        dispatch({ type: 'betResult', won: r.won })
-                        if (r.profit > 0) {
-                          const cash = rewardFor(player, Math.round(r.profit * CASH_PER_USDC_PROFIT))
-                          dispatch({ type: 'cash', delta: cash })
-                          return { text: `Claimed ${money(r.payout)} mUSDC and earned $${cash.toLocaleString()} city cash.`, link: txUrl(r.sig) }
-                        }
-                        return { text: r.payout > 0 ? `Claimed ${money(r.payout)} mUSDC.` : 'Position closed. Better luck next market.', link: txUrl(r.sig) }
-                      })
-                    }
-                  >
-                    {win > 0 ? `Claim ${money(win)} mUSDC` : 'Close position'}
-                  </button>
-                </div>
-              )}
-            </article>
-          )
-        })}
-      </div>
-    </section>
-  )
-}
-
-function mergeKeep(prev: PmMarket[], fresh: PmMarket[]) {
-  const byKey = new Map(fresh.map((m) => [m.pubkey, m]))
-  const merged = prev.map((m) => byKey.get(m.pubkey) ?? m)
-  for (const m of fresh) if (!prev.some((p) => p.pubkey === m.pubkey)) merged.unshift(m)
-  return merged
 }
 
 // ---------------- World: Polymarket odds (read-only) ----------------
