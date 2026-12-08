@@ -83,6 +83,7 @@ interface Template {
   r: number
   wheelBase: number
   pivotY: number
+  still?: THREE.BufferGeometry
 }
 const templates = new Map<string, Template>()
 const WHEELS = ['BackWheels', 'FrontLeftWheel', 'FrontRightWheel']
@@ -194,7 +195,7 @@ interface Rig {
 
 /**
  * A world-sized GLB car facing +z with wheels on y = 0, or null if its model hasn't loaded yet.
- * `animated` adds the wheel/steer/roll rig used by driveCar() (in userData.carRig).
+ * animated: separate wheels plus the rig driveCar() uses (userData.carRig); false: a static car, wheels merged in.
  */
 export function glbCar(carId: string, animated = true): THREE.Group | null {
   const t = template(carId)
@@ -202,6 +203,17 @@ export function glbCar(carId: string, animated = true): THREE.Group | null {
   const M = materials()
   const root = new THREE.Group()
   root.name = `car:${carId}`
+  if (!animated) {
+    // parked / showroom cars: wheels merged into the body, two draw calls
+    t.still ??= mergeGeometries([t.body, ...t.wheels.map((w) => w.geo.clone().translate(w.pos.x, w.pos.y, w.pos.z))], false)!
+    const paint = new THREE.Mesh(t.still, M.body)
+    paint.castShadow = paint.receiveShadow = true
+    const glass = new THREE.Mesh(t.glass, M.glass)
+    glass.renderOrder = 1
+    root.add(paint, glass)
+    root.traverse((o) => (o.userData.dynamic = true))
+    return root
+  }
   const body = new THREE.Group()
   body.position.y = t.pivotY
   const inner = new THREE.Group()
@@ -228,10 +240,8 @@ export function glbCar(carId: string, animated = true): THREE.Group | null {
     if (w.front) steerers.push(holder)
   }
   root.traverse((o) => (o.userData.dynamic = true)) // never merged into the static city bake
-  if (animated) {
-    const rig: Rig = { body, spinners, steerers, brake, r: t.r, wheelBase: t.wheelBase, spin: 0, steer: 0, roll: 0, pitch: 0, v: 0, acc: 0, yaw: null }
-    root.userData.carRig = rig
-  }
+  const rig: Rig = { body, spinners, steerers, brake, r: t.r, wheelBase: t.wheelBase, spin: 0, steer: 0, roll: 0, pitch: 0, v: 0, acc: 0, yaw: null }
+  root.userData.carRig = rig
   return root
 }
 
