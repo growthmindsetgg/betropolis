@@ -109,9 +109,17 @@ export function Ticket({
   const ok = chips.filter((c) => c <= max + 1e-9)
   const [stake, setStake] = useState(ok[Math.min(1, ok.length - 1)] ?? chips[0])
   const [stamp, setStamp] = useState(false)
+  const lock = useRef(false) // busy lands a render late; this stops a quick second Enter from betting twice
   const confirm = useCallback(async () => {
-    if (!side || busy || stamp || stake > max + 1e-9) return
-    if (await onConfirm(side, stake)) {
+    if (!side || busy || stamp || lock.current || stake > max + 1e-9) return
+    lock.current = true
+    let ok = false
+    try {
+      ok = await onConfirm(side, stake)
+    } finally {
+      lock.current = false
+    }
+    if (ok) {
       setStamp(true)
       setTimeout(() => {
         setStamp(false)

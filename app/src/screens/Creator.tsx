@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { AvatarStage } from '../game/Avatar'
-import { Dispatch, FACES, HAIR_COLORS, HAIRS, Look, NEW_SHIFT, OUTFITS, SKINS, STARTING_CASH, TRAITS, TraitId } from '../game/state'
+import { Dispatch, FACES, HAIR_COLORS, HAIRS, Look, NEW_SHIFT, OUTFITS, Player, Shift, SKINS, STARTING_CASH, TRAITS, TraitId } from '../game/state'
 
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1)
 const pick = <T,>(a: readonly T[]) => a[Math.floor(Math.random() * a.length)]
@@ -31,17 +31,35 @@ function Cycler<T extends string>({ label, value, options, onChange, show = cap 
   )
 }
 
-// "New character" keeps your BPOL balance here, so a restart never wipes SOL-bought BPOL or mints a fresh 2,000
+// "New character" keeps your BPOL balance, unlocked trophies, feats and shift record here, so a restart
+// changes your look and trait but never wipes SOL-bought BPOL, mints a fresh 2,000 or pays trophies again
 export const CARRY_KEY = 'btp_carry_v1'
-function carried(): number | null {
-  const raw = localStorage.getItem(CARRY_KEY)
-  const n = raw == null ? NaN : Number(raw)
-  return Number.isFinite(n) && n >= 0 ? n : null
+export interface Carry { cash: number; achievements?: Record<string, number>; feats?: Record<string, number>; shift?: Partial<Shift> }
+export function carryFrom(p: Player): Carry {
+  const sh = p.shift
+  return {
+    cash: Math.max(0, Math.floor(p.cash)),
+    achievements: p.achievements,
+    feats: p.feats,
+    // the streak resets, but today's shift stays worked and the best streak stays earned
+    shift: sh && { lastDay: sh.lastDay, best: sh.best, shifts: sh.shifts, extra: sh.extra, extraDay: sh.extraDay, extraToday: sh.extraToday, freezeWeek: sh.freezeWeek, streak: 0 },
+  }
 }
-function startCash() {
+function carried(): Carry | null {
+  try {
+    const raw = localStorage.getItem(CARRY_KEY)
+    if (raw == null) return null
+    const v = JSON.parse(raw)
+    if (typeof v === 'number') return v >= 0 ? { cash: v } : null // older format: cash only
+    return v && typeof v.cash === 'number' && v.cash >= 0 ? (v as Carry) : null
+  } catch {
+    return null
+  }
+}
+function takeCarry() {
   const c = carried()
   localStorage.removeItem(CARRY_KEY)
-  return c ?? STARTING_CASH
+  return c
 }
 
 export function Creator({ dispatch }: { dispatch: Dispatch }) {
@@ -58,14 +76,15 @@ export function Creator({ dispatch }: { dispatch: Dispatch }) {
     setName(randomName())
   }
 
-  const moveIn = () =>
+  const moveIn = () => {
+    const carry = takeCarry()
     dispatch({
       type: 'create',
       player: {
         name: name.trim() || 'Newcomer',
         look,
         trait,
-        cash: startCash(),
+        cash: carry?.cash ?? STARTING_CASH,
         outfits: outfitIds,
         hats: [],
         car: null,
@@ -77,10 +96,12 @@ export function Creator({ dispatch }: { dispatch: Dispatch }) {
         hungerAt: Date.now(),
         meals: 0,
         cooked: 0,
-        shift: { ...NEW_SHIFT },
-        achievements: {},
+        shift: { ...NEW_SHIFT, ...carry?.shift },
+        achievements: carry?.achievements ?? {},
+        feats: carry?.feats,
       },
     })
+  }
 
   return (
     <div className="maker">
@@ -148,7 +169,7 @@ export function Creator({ dispatch }: { dispatch: Dispatch }) {
 
       <footer className="maker-go">
         <button className="btn primary big" onClick={moveIn}>Move in as {name.trim() || 'Newcomer'}</button>
-        <span>You start with {(carried() ?? STARTING_CASH).toLocaleString()} BPOL{carried() != null ? ' carried over from your last character' : ''}, a flat by the harbour and a job at Wagie Burger.</span>
+        <span>You start with {(carried()?.cash ?? STARTING_CASH).toLocaleString()} BPOL{carried() != null ? ' carried over from your last character' : ''}, a flat by the harbour and a job at Wagie Burger.</span>
       </footer>
     </div>
   )
