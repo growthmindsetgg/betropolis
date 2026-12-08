@@ -44,7 +44,7 @@ Everything in the city is priced in **BPOL**: clothes, hats, cars and leaderboar
 - **Earn BPOL:** winning a prediction market pays BPOL (10,000 BPOL per 1 SOL profit on city markets, 100 BPOL per 1 mUSDC profit on Solana markets). Hustlers get +10%.
 - **Prototype limits:** the BPOL balance is kept by the game on this device. An on-chain BPOL token and a treasury program are Phase 2.
 
-To turn on purchases on a deployed site, set `VITE_BPOL_TREASURY` to the team's devnet wallet address.
+Payments go to the team devnet treasury `4aAbnreFu4aWVodMrYVrjLGcWUZJQzSmxSD3s16fffPT` by default (override with `VITE_BPOL_TREASURY`). The token plan for mainnet is in [docs/BPOL.md](docs/BPOL.md).
 
 ## Live Solana markets (pm-AMM) and world odds (Polymarket)
 
