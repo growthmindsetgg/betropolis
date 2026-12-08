@@ -12,6 +12,9 @@ import { BagTab, Inventory } from './screens/Inventory'
 import { CornerMart, WagieBurger } from './screens/Food'
 import { Arena } from './screens/Arena'
 import { LIVE, parseEvent, resultFor } from './game/arena'
+import { preloadHumans } from './iso/glbCharacter'
+
+preloadHumans()
 import { City, Place } from './screens/City'
 import { Creator } from './screens/Creator'
 import { Markets } from './screens/Markets'

@@ -1,4 +1,5 @@
 // Characters (via human.ts), cars, palms and city props, built in code.
+import { seatHuman } from './glbCharacter'
 import * as THREE from 'three'
 import { CARS, HatId, Look } from '../game/state'
 import { buildCharacter, buildHatOnly, seatPose, walkCycle, type CharacterRig } from './human'
@@ -20,6 +21,7 @@ export function animateWalk(c: CharacterRig, moving: boolean, dt: number) {
 /** Driving pose on/off. Seated: place the rig origin under the hips at seatTopY - RIG.seatContactY (0.77). */
 export function setSeated(c: CharacterRig, seated: boolean) {
   seatPose(c, seated)
+  seatHuman(c, seated)
 }
 
 /** Just the hat, offset so portrait.ts frames it (head top ~2.24 -> y offset -2.1). */
